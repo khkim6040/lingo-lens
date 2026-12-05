@@ -3,41 +3,10 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const http = require('node:http');
+const { ROOT, buildTestExtension, serveSite } = require('./harness.cjs');
 
-const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
-
-/**
- * 익스텐션 사본을 만들고 content script 맨 앞에 mock-ai.js를 끼워 넣는다.
- * UI 언어는 OS를 따라가고 macOS에선 플래그로 못 바꾸므로, 기본 로케일(en)을 ko 문구로 덮어 한국어 UI로 고정한다.
- */
-function buildTestExtension() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-lens-test-'));
-  for (const f of ['manifest.json', 'src', 'icons', '_locales']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
-  fs.rmSync(path.join(dir, '_locales'), { recursive: true });
-  fs.cpSync(path.join(ROOT, '_locales', 'ko'), path.join(dir, '_locales', 'en'), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, 'mock-ai.js'), path.join(dir, 'mock-ai.js'));
-  const mf = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-  mf.content_scripts[0].js.unshift('mock-ai.js');
-  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(mf, null, 2));
-  return dir;
-}
-
-/** localhost는 보안 컨텍스트라 Translator API 조건(SecureContext)을 만족한다 */
-function serveSite() {
-  const server = http.createServer((req, res) => {
-    const file = path.join(__dirname, 'site', path.normalize(decodeURIComponent(req.url.split('?')[0])));
-    if (!file.startsWith(path.join(__dirname, 'site')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      res.writeHead(404).end();
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(file));
-  });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
-}
 
 const results = [];
 const check = async (name, fn) => {
@@ -69,7 +38,7 @@ function centerOf(page, selector, needle, childIndex = 0) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const EXT = buildTestExtension();
-  const server = await serveSite();
+  const server = await serveSite(path.join(__dirname, 'site'));
   const BASE = `http://localhost:${server.address().port}`;
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
