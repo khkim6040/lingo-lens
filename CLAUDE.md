@@ -53,6 +53,6 @@ ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. c
 - Playwright의 `evaluate`/클릭은 ~5초간 일시적 활성화를 남기므로, "활성화 없는 popup 토글"은 `sendToggle()`이 5.5초 기다린 뒤 service worker에서 `setTimeout`으로 메시지를 보낸다.
 - 마지막 체크는 콘솔/페이지 에러가 하나도 없어야 통과한다.
 
-## 알려진 한계 (README 기준, 의도된 현 상태)
+## 알려진 한계 (의도된 현 상태)
 
 인라인 태그로 끊긴 문장은 조각별 번역, 뜻은 단어 단독 번역(문맥·기본형 없음), 번역·뜻 조회가 인스턴스별 순차 실행, SRS 없음(CSV → Anki), 최상위 프레임만 지원·속성(placeholder/alt) 미번역.
