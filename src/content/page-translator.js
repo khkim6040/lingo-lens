@@ -17,13 +17,26 @@
   // 원문이 고유 문자를 쓰는 언어면, 그 문자가 없는 조각(파일명·영어 UI·사람 이름 등)은 번역하지 않는다.
   // 라틴 문자 언어는 구분할 수 없어 거르지 않는다.
   const HAN = '\\p{Script=Han}';
+  const CYRILLIC = '\\p{Script=Cyrillic}';
+  const DEVANAGARI = '\\p{Script=Devanagari}';
   const SOURCE_SCRIPT = {
     ko: '\\p{Script=Hangul}',
     ja: `\\p{Script=Hiragana}|\\p{Script=Katakana}|${HAN}`,
     zh: HAN,
     'zh-Hant': HAN,
-    ru: '\\p{Script=Cyrillic}',
+    ru: CYRILLIC,
+    bg: CYRILLIC,
+    uk: CYRILLIC,
     th: '\\p{Script=Thai}',
+    ar: '\\p{Script=Arabic}',
+    he: '\\p{Script=Hebrew}',
+    el: '\\p{Script=Greek}',
+    hi: DEVANAGARI,
+    mr: DEVANAGARI,
+    bn: '\\p{Script=Bengali}',
+    kn: '\\p{Script=Kannada}',
+    ta: '\\p{Script=Tamil}',
+    te: '\\p{Script=Telugu}',
   };
 
   /** 학습 대상이 될 수 있는 텍스트 노드인지 (코드·입력창·translate="no" 등 제외) */
