@@ -1,0 +1,309 @@
+// E2E: 실제 Chromium에 익스텐션을 올리고 (Chrome 내장 AI만 mock) 전체 흐름을 검증한다.
+// 실행: npm i && npx playwright install chromium && npm test
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.join(__dirname, 'out');
+
+/** 익스텐션 사본을 만들고 content script 맨 앞에 mock-ai.js를 끼워 넣는다 */
+function buildTestExtension() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-lens-test-'));
+  for (const f of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, 'mock-ai.js'), path.join(dir, 'mock-ai.js'));
+  const mf = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  mf.content_scripts[0].js.unshift('mock-ai.js');
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(mf, null, 2));
+  return dir;
+}
+
+/** localhost는 보안 컨텍스트라 Translator API 조건(SecureContext)을 만족한다 */
+function serveSite() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(__dirname, 'site', path.normalize(decodeURIComponent(req.url.split('?')[0])));
+    if (!file.startsWith(path.join(__dirname, 'site')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const results = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push(`PASS ${name}`);
+  } catch (e) {
+    results.push(`FAIL ${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`);
+  }
+};
+
+function centerOf(page, selector, needle, childIndex = 0) {
+  return page.evaluate(
+    ([sel, n, ci]) => {
+      const el = document.querySelector(sel);
+      const tn = [...el.childNodes].filter((c) => c.nodeType === 3)[ci];
+      const i = tn.nodeValue.indexOf(n);
+      if (i < 0) throw new Error(`"${n}" not in "${tn.nodeValue}"`);
+      const r = document.createRange();
+      r.setStart(tn, i);
+      r.setEnd(tn, i + n.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left + 2, right: b.right - 2 };
+    },
+    [selector, needle, childIndex],
+  );
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const EXT = buildTestExtension();
+  const server = await serveSite();
+  const BASE = `http://localhost:${server.address().port}`;
+  const ctx = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    headless: true,
+    viewport: { width: 1000, height: 760 },
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  let [sw] = ctx.serviceWorkers();
+  if (!sw) sw = await ctx.waitForEvent('serviceworker');
+  const extId = sw.url().split('/')[2];
+  const errors = [];
+
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('Failed to load resource') && errors.push(`console: ${m.text()}`));
+  await page.goto(`${BASE}/ko.html`);
+  const fab = page.locator('lingo-lens-root .fab');
+  const card = page.locator('lingo-lens-root .card');
+  const toast = page.locator('lingo-lens-root .toast');
+  await fab.waitFor();
+
+  // Playwright의 evaluate/locator 호출은 userGesture로 실행돼 프레임에 '일시적 활성화'(약 5초)를 남긴다.
+  // 실제 팝업→탭 메시지처럼 활성화가 없는 상태를 만들려면 그 시간이 지나길 기다린다.
+  const sendToggle = async () => {
+    await page.waitForTimeout(5500);
+    return sendToggleRaw();
+  };
+  const sendToggleRaw = () =>
+    // Playwright evaluate는 userGesture:true로 실행되므로, setTimeout으로 제스처 범위를 벗어난 뒤 보낸다
+    // (실제 팝업→탭 메시지처럼 '페이지 활성화 없음' 상태를 재현)
+    sw.evaluate(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(async () => {
+            const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+            resolve(await chrome.tabs.sendMessage(t.id, { type: 'LL_TOGGLE' }));
+          }, 100),
+        ),
+    );
+
+  await check('팝업(사용자 활성화 없음)으로 첫 실행 → needGesture 안내', async () => {
+    const res = await sendToggle();
+    assert.equal(res.status, 'idle');
+    assert.equal(res.needGesture, true);
+    assert.match(await toast.textContent(), /직접 클릭/);
+    assert.equal(await page.textContent('#p1'), '오늘은 날씨가 정말 좋습니다.');
+  });
+
+  await check('FAB 클릭 → 언어 감지(ko) 후 ko→ja 번역', async () => {
+    await fab.click();
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'), null, { timeout: 5000 });
+    // 번역은 순차 큐라 위 문단부터 차례로 바뀐다 → 마지막 대상까지 기다림
+    await page.waitForFunction(() => document.querySelector('#link').textContent === 'こちら', null, { timeout: 5000 });
+    assert.equal(await page.textContent('h1'), '今日の天気');
+    assert.equal(await page.textContent('#p1'), '今日は天気が本当に良いです。');
+    // 텍스트 노드별 번역이라 원문의 공백 구조는 유지됨 ("자세한 내용은 " + <a> + "를 …")
+    assert.equal(await page.textContent('#p3'), '詳しくは こちらをご確認ください。');
+    assert.equal(await page.textContent('#link'), 'こちら');
+    assert.equal(await page.getAttribute('#link', 'href'), '#x');
+  });
+
+  await check('code/pre · translate="no" · input은 그대로', async () => {
+    assert.equal(await page.textContent('#code'), 'const 날씨 = "맑음";');
+    assert.equal(await page.textContent('#nt'), '번역하지 않는 문장');
+    assert.equal(await page.inputValue('#inp'), '입력창 값');
+  });
+
+  await check('화면 밖 문단은 지연 번역(아직 원문)', async () => {
+    assert.equal(await page.textContent('#far'), '아주 아래에 있는 문장입니다.');
+  });
+
+  await check('동적으로 추가된 문단도 번역(MutationObserver)', async () => {
+    await page.waitForFunction(() => document.querySelector('#dyn')?.textContent === '動的に追加された文です。', null, { timeout: 5000 });
+  });
+
+  await check('호버 → 단어 카드(단어/뜻/문장/원문) + 하이라이트', async () => {
+    const pt = await centerOf(page, '#p1', '天気');
+    await page.mouse.move(pt.x, pt.y, { steps: 4 });
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '天気');
+    await page.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning').textContent === '날씨',
+      null,
+      { timeout: 3000 },
+    );
+    assert.equal(await page.locator('lingo-lens-root .sentence mark').textContent(), '天気');
+    assert.equal(await page.locator('lingo-lens-root .original').textContent(), '오늘은 날씨가 정말 좋습니다.');
+    assert.equal(await page.evaluate(() => CSS.highlights.has('lingo-lens-hover')), true);
+    await page.screenshot({ path: `${OUT}/hover.png` });
+  });
+
+  await check('단어 → 카드로 마우스 이동해도 카드 유지 → 저장', async () => {
+    const box = await page.locator('lingo-lens-root .save').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+    await page.waitForTimeout(400);
+    assert.ok(await card.isVisible(), 'card hidden while moving to it');
+    await page.locator('lingo-lens-root .save').click();
+    await page.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.save').textContent.includes('저장됨'),
+    );
+    const { wordbook } = await sw.evaluate(() => chrome.storage.local.get('wordbook'));
+    assert.equal(wordbook.length, 1);
+    assert.equal(wordbook[0].word, '天気');
+    assert.equal(wordbook[0].meaning, '날씨');
+    assert.equal(wordbook[0].sentence, '今日は天気が本当に良いです。');
+    assert.equal(wordbook[0].original, '오늘은 날씨가 정말 좋습니다.');
+  });
+
+  await check('빈 곳으로 마우스 이동 → 카드 닫힘', async () => {
+    await page.mouse.move(950, 700, { steps: 5 });
+    await card.waitFor({ state: 'hidden', timeout: 2000 });
+    assert.equal(await page.evaluate(() => CSS.highlights.has('lingo-lens-hover')), false);
+  });
+
+  await check('일본어 단어 분할(Intl.Segmenter): 公園 호버', async () => {
+    const pt = await centerOf(page, '#p2', '公園');
+    await page.mouse.move(pt.x, pt.y, { steps: 4 });
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '公園');
+    await page.mouse.move(950, 700, { steps: 3 });
+    await card.waitFor({ state: 'hidden', timeout: 2000 });
+  });
+
+  await check('드래그 선택 → 구절 뜻 카드', async () => {
+    const a = await centerOf(page, '#p2', '公園');
+    const b = await centerOf(page, '#p2', '友達');
+    await page.mouse.move(a.left, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.right, b.y, { steps: 6 });
+    await page.mouse.up();
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '公園で友達');
+    await page.keyboard.press('Escape');
+    await card.waitFor({ state: 'hidden', timeout: 2000 });
+  });
+
+  await check('스크롤하면 아래 문단도 번역', async () => {
+    await page.evaluate(() => document.querySelector('#far').scrollIntoView());
+    await page.waitForFunction(() => document.querySelector('#far').textContent === 'ずっと下にある文です。', null, { timeout: 5000 });
+    await page.evaluate(() => scrollTo(0, 0));
+  });
+
+  await check('FAB 다시 클릭 → 원문 복원(링크 포함)', async () => {
+    await fab.click();
+    await page.waitForFunction(() => document.querySelector('#p1').textContent === '오늘은 날씨가 정말 좋습니다.');
+    assert.equal(await page.textContent('#link'), '여기');
+    assert.equal(await page.textContent('#far'), '아주 아래에 있는 문장입니다.');
+    assert.equal(await page.textContent('#dyn'), '동적으로 추가된 문장입니다.');
+    assert.equal(await fab.getAttribute('data-state'), 'idle');
+  });
+
+  await check('이미 만든 언어쌍은 팝업(활성화 없음)으로도 켜짐', async () => {
+    const res = await sendToggle();
+    assert.equal(res.status, 'active');
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'));
+    const off = await sendToggle();
+    assert.equal(off.status, 'idle');
+  });
+
+  await check('단축키 Alt+Shift+T 토글', async () => {
+    await page.mouse.click(950, 700);
+    await page.keyboard.press('Alt+Shift+KeyT');
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'));
+    await page.keyboard.press('Alt+Shift+KeyT');
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.startsWith('오늘은'));
+  });
+
+  await check('Alt 모드: Alt 없이 호버하면 카드 안 뜸, Alt 누르면 뜸', async () => {
+    await sw.evaluate(() => chrome.storage.sync.set({ hoverMode: 'alt' }));
+    await fab.click();
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'));
+    const pt = await centerOf(page, '#p1', '天気');
+    await page.mouse.move(pt.x, pt.y, { steps: 4 });
+    await page.waitForTimeout(700);
+    assert.equal(await card.isVisible(), false);
+    await page.keyboard.down('Alt');
+    await page.mouse.move(pt.x + 1, pt.y, { steps: 2 });
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+    await page.keyboard.up('Alt');
+    await sw.evaluate(() => chrome.storage.sync.set({ hoverMode: 'hover' }));
+    await page.keyboard.press('Escape');
+    await fab.click();
+  });
+
+  // ── 학습 언어로 된 페이지: 번역 없이 읽기 모드 ─────────────
+  const ja = await ctx.newPage();
+  ja.on('pageerror', (e) => errors.push(`ja pageerror: ${e.message}`));
+  await ja.goto(`${BASE}/ja.html`);
+  await check('일본어 페이지 → 읽기 모드(본문 유지) + 호버 뜻', async () => {
+    await ja.locator('lingo-lens-root .fab').click();
+    await ja.locator('lingo-lens-root .toast').waitFor({ state: 'visible' });
+    assert.match(await ja.locator('lingo-lens-root .toast').textContent(), /번역 없이/);
+    assert.equal(await ja.textContent('#j1'), '猫が窓の外を見ています。');
+    const pt = await centerOf(ja, '#j1', '窓');
+    await ja.mouse.move(pt.x, pt.y, { steps: 4 });
+    await ja.locator('lingo-lens-root .card').waitFor({ state: 'visible', timeout: 3000 });
+    assert.equal(await ja.locator('lingo-lens-root .word').textContent(), '窓');
+    await ja.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning').textContent === '창문',
+    );
+    assert.equal(await ja.locator('lingo-lens-root .original-box').isVisible(), false);
+    await ja.locator('lingo-lens-root .save').click();
+    await ja.screenshot({ path: `${OUT}/reading-mode.png` });
+  });
+
+  // ── 팝업 ──────────────────────────────────────────────
+  const popup = await ctx.newPage();
+  popup.on('pageerror', (e) => errors.push(`popup pageerror: ${e.message}`));
+  await popup.setViewportSize({ width: 340, height: 600 });
+  await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  await check('팝업 단어장에 저장한 단어 표시(최신순)', async () => {
+    await popup.waitForSelector('#wordbook li');
+    const words = await popup.$$eval('#wordbook li strong', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(words, ['窓', '天気']);
+    assert.equal(await popup.textContent('#wbCount'), '(2)');
+    assert.equal(await popup.inputValue('#targetLang'), 'ja');
+  });
+  await check('팝업 설정 변경 → storage.sync 반영', async () => {
+    await popup.click('summary');
+    await popup.selectOption('#targetLang', 'en');
+    const s = await sw.evaluate(() => chrome.storage.sync.get('targetLang'));
+    assert.equal(s.targetLang, 'en');
+    await popup.selectOption('#targetLang', 'ja');
+  });
+  await check('단어 삭제', async () => {
+    await popup.locator('#wordbook li').first().locator('.wb-del').click();
+    await popup.waitForFunction(() => document.querySelectorAll('#wordbook li').length === 1);
+  });
+  await popup.screenshot({ path: `${OUT}/popup.png`, fullPage: true });
+
+  await check('콘솔/페이지 에러 없음', async () => {
+    assert.deepEqual(errors, []);
+  });
+
+  if (errors.length) console.log('ERRORS:', errors);
+  console.log(results.join('\n'));
+  console.log(`\n${results.filter((r) => r.startsWith('PASS')).length}/${results.length} passed`);
+  await ctx.close();
+  server.close();
+  fs.rmSync(EXT, { recursive: true, force: true });
+  process.exitCode = results.every((r) => r.startsWith('PASS')) ? 0 : 1;
+})();
