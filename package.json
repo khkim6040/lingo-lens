@@ -4,7 +4,8 @@
   "private": true,
   "description": "Chrome 내장 번역 API 기반 언어 학습 익스텐션",
   "scripts": {
-    "test": "node test/e2e.cjs"
+    "test": "node test/e2e.cjs",
+    "pack": "rm -f lingo-lens.zip && zip -qr lingo-lens.zip manifest.json _locales icons src -x '*.DS_Store'"
   },
   "devDependencies": {
     "playwright": "^1.63.0"
