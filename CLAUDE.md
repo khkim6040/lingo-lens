@@ -44,7 +44,7 @@ ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. c
 
 ## 테스트 구조
 
-- `test/e2e.cjs`가 익스텐션을 임시 폴더로 복사하고 manifest의 content script 맨 앞에 `test/mock-ai.js`를 끼워 넣은 뒤 실제 Chromium에 로드한다. 실제 Chrome AI 대신 mock만 쓰며, mock도 "미생성 언어쌍 + 활성화 없음 → NotAllowedError"를 재현한다.
+- `test/e2e.cjs`가 익스텐션을 임시 폴더로 복사하고 manifest의 content script 맨 앞에 `test/mock-ai.js`를 끼워 넣은 뒤 실제 Chromium에 로드한다. 실제 Chrome AI 대신 mock만 쓰며, mock도 "미생성 언어쌍 + 활성화 없음 → NotAllowedError"를 재현하고, 생성한 언어쌍은 origin별 localStorage에 남겨 새로고침 후에도 유지한다. 처음 보는 사이트가 필요하면 `localhost` 대신 `127.0.0.1`로 연다.
 - UI 언어는 OS 설정을 따르므로, 테스트 사본은 `_locales/en`을 ko 문구로 덮어 한국어 UI로 고정한다(기대값이 한국어).
 - mock 번역은 사전(`KO_JA`, `JA_KO`) 기반이다. `test/site/*.html`에 문장을 추가하면 mock 사전에도 대응 항목을 넣어야 기대값이 맞는다(없으면 `[ja]원문` / `뜻:원문`).
 - 테스트 사이트는 `127.0.0.1` 로컬 서버(localhost는 secure context)로 제공된다.

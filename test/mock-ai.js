@@ -1,8 +1,9 @@
 // 테스트 전용: Chrome 내장 AI(Translator/LanguageDetector)를 isolated world에 흉내낸다.
 // 실제 Chrome처럼 '이 사이트에서 아직 create() 안 한 언어쌍'은 downloadable로 보고하고,
-// 그때 create()는 사용자 활성화가 없으면 NotAllowedError를 던진다.
+// 그때 create()는 사용자 활성화가 없으면 NotAllowedError를 던진다. 생성 여부는 Chrome처럼 사이트(origin)별로 남는다.
 (() => {
-  const created = new Set();
+  const CREATED = '__llMockCreated';
+  const created = new Set(JSON.parse(localStorage.getItem(CREATED) || '[]'));
   const KO_JA = {
     '오늘의 날씨': '今日の天気',
     '오늘은 날씨가 정말 좋습니다.': '今日は天気が本当に良いです。',
@@ -28,6 +29,7 @@
       o.monitor?.(m);
       for (const loaded of [0, 0.5, 1]) { await sleep(20); m.dispatchEvent(Object.assign(new Event('downloadprogress'), { loaded })); }
       created.add(key(o));
+      localStorage.setItem(CREATED, JSON.stringify([...created]));
       return new MockTranslator(o);
     }
     constructor(o) { this.o = o; }
