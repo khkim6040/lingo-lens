@@ -1,0 +1,150 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  width: 340px;
+  margin: 0;
+  padding: 14px;
+  font: 13px/1.5 system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  color: #111827;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+h1 {
+  margin: 0;
+  font-size: 16px;
+}
+h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.status {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+}
+.status[data-state='active'] {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+.warn {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+button:hover {
+  border-color: #6366f1;
+}
+.primary {
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #fff;
+  font-weight: 600;
+}
+.primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.danger:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+.hint {
+  margin: 6px 0 10px;
+  color: #6b7280;
+  font-size: 12px;
+}
+.hint.error {
+  color: #b91c1c;
+}
+details {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+label.check {
+  justify-content: flex-start;
+}
+select,
+input[type='number'] {
+  width: 150px;
+  font: inherit;
+  padding: 2px 4px;
+}
+.wb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wb-actions {
+  display: flex;
+  gap: 4px;
+}
+#wordbook {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+#wordbook li {
+  padding: 6px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+.wb-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.wb-top strong {
+  font-size: 14px;
+}
+.wb-meaning {
+  color: #4b5563;
+  flex: 1;
+}
+.wb-del {
+  border: none;
+  color: #9ca3af;
+  padding: 0 4px;
+}
+.wb-sentence {
+  font-size: 12px;
+  color: #6b7280;
+}
+.wb-src {
+  font-size: 11px;
+  color: #6366f1;
+  text-decoration: none;
+}

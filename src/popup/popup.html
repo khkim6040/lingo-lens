@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lingo Lens</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Lingo Lens</h1>
+      <span id="status" class="status" data-state="idle">OFF</span>
+    </header>
+
+    <div id="unsupported" class="warn" hidden>
+      이 Chrome에서는 내장 번역(Translator API)을 쓸 수 없습니다. 데스크톱 Chrome 138 이상이 필요합니다.
+    </div>
+
+    <button id="toggle" class="primary">이 페이지 번역</button>
+    <p id="hint" class="hint">페이지의 訳 버튼이나 Alt+Shift+T로도 켜고 끌 수 있습니다.</p>
+
+    <details id="settings">
+      <summary>설정</summary>
+      <label>학습 언어 <select id="targetLang"></select></label>
+      <label>모국어 (뜻 표시) <select id="nativeLang"></select></label>
+      <label>원문 언어 <select id="sourceLang"></select></label>
+      <label
+        >뜻 보기 방식
+        <select id="hoverMode">
+          <option value="hover">마우스 올리기</option>
+          <option value="alt">Alt(⌥) 누른 채 올리기</option>
+        </select>
+      </label>
+      <label>호버 지연 (ms) <input id="hoverDelay" type="number" min="0" max="2000" step="50" /></label>
+      <label class="check"><input id="showFab" type="checkbox" /> 페이지에 訳 버튼 표시</label>
+    </details>
+
+    <section>
+      <div class="wb-head">
+        <h2>단어장 <span id="wbCount"></span></h2>
+        <div class="wb-actions">
+          <button id="export">CSV 내보내기</button>
+          <button id="clear" class="danger">전체 삭제</button>
+        </div>
+      </div>
+      <p id="wbEmpty" class="hint">단어 카드의 ☆ 버튼으로 저장하면 여기에 모입니다.</p>
+      <ul id="wordbook"></ul>
+    </section>
+
+    <script src="../shared/settings.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

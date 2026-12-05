@@ -1,0 +1,4 @@
+/* CSS Custom Highlight API: DOM 수정 없이 호버 중인 단어만 칠한다 */
+::highlight(lingo-lens-hover) {
+  background-color: rgba(255, 200, 0, 0.45);
+}
