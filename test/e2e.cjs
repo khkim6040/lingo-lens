@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ROOT, buildTestExtension, serveSite } = require('./harness.cjs');
+const { ROOT, buildTestExtension, serveSite, centerOf } = require('./harness.cjs');
 
 const OUT = path.join(__dirname, 'out');
 
@@ -17,23 +17,6 @@ const check = async (name, fn) => {
     results.push(`FAIL ${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`);
   }
 };
-
-function centerOf(page, selector, needle, childIndex = 0) {
-  return page.evaluate(
-    ([sel, n, ci]) => {
-      const el = document.querySelector(sel);
-      const tn = [...el.childNodes].filter((c) => c.nodeType === 3)[ci];
-      const i = tn.nodeValue.indexOf(n);
-      if (i < 0) throw new Error(`"${n}" not in "${tn.nodeValue}"`);
-      const r = document.createRange();
-      r.setStart(tn, i);
-      r.setEnd(tn, i + n.length);
-      const b = r.getBoundingClientRect();
-      return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left + 2, right: b.right - 2 };
-    },
-    [selector, needle, childIndex],
-  );
-}
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });

@@ -37,4 +37,22 @@ function serveSite(root) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-module.exports = { ROOT, buildTestExtension, serveSite };
+/** selector 요소의 childIndex번째 텍스트 노드에서 needle이 차지하는 화면 좌표 */
+function centerOf(page, selector, needle, childIndex = 0) {
+  return page.evaluate(
+    ([sel, n, ci]) => {
+      const el = document.querySelector(sel);
+      const tn = [...el.childNodes].filter((c) => c.nodeType === 3)[ci];
+      const i = tn.nodeValue.indexOf(n);
+      if (i < 0) throw new Error(`"${n}" not in "${tn.nodeValue}"`);
+      const r = document.createRange();
+      r.setStart(tn, i);
+      r.setEnd(tn, i + n.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left + 2, right: b.right - 2 };
+    },
+    [selector, needle, childIndex],
+  );
+}
+
+module.exports = { ROOT, buildTestExtension, serveSite, centerOf };

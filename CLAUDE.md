@@ -13,6 +13,7 @@ Chrome MV3 익스텐션. 페이지를 학습 언어로 번역하고, 번역된 �
 npm i && npx playwright install chromium   # 최초 1회
 npm test                                     # = node test/e2e.cjs
 npm run pack                                 # 웹 스토어 업로드용 lingo-lens.zip (런타임 파일만)
+npm run store:shots                          # 스토어 스크린샷·프로모션 타일 → store/out/{ko,en}/ (mock + store/demo/dict.js)
 ```
 
 - 결과는 `PASS/FAIL <시나리오명>` 목록과 `n/m passed`로 출력되고, 스크린샷은 `test/out/`(gitignore)에 남는다.

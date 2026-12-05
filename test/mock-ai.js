@@ -36,6 +36,8 @@
     async translate(text) {
       __mockCalls.push([key(this.o), text]);
       await sleep(10);
+      const demo = globalThis.__llDemoDict?.[key(this.o)]?.[text]; // store/demo/dict.js (스크린샷 전용)
+      if (demo) return demo;
       if (this.o.targetLanguage === 'ja') return KO_JA[text] ?? `[ja]${text}`;
       return JA_KO[text] ?? `뜻:${text}`;
     }
