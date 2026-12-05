@@ -75,6 +75,19 @@
     return na !== null && na === LL.normalizeLang(b);
   };
 
+  // ── 단축키: 'Ctrl+Alt+Shift+Meta+<KeyboardEvent.code>' 형식 문자열로 저장·비교한다 ──────
+  const MODIFIERS = [['ctrlKey', 'Ctrl'], ['altKey', 'Alt'], ['shiftKey', 'Shift'], ['metaKey', 'Meta']];
+  const IS_MAC = /Mac/.test(navigator.platform);
+
+  LL.hotkeyFromEvent = (e) => [...MODIFIERS.filter(([k]) => e[k]).map(([, name]) => name), e.code].join('+');
+
+  /** 'Alt+Shift+KeyT' → 'Alt+Shift+T', 'Meta+Digit1' → '⌘+1'(Mac) */
+  LL.hotkeyLabel = (hotkey) =>
+    hotkey
+      .replace(/Key([A-Z])$/, '$1')
+      .replace(/Digit(\d)$/, '$1')
+      .replace('Meta', IS_MAC ? '⌘' : 'Meta');
+
   // 모국어 기본값은 브라우저 UI 언어(목록에 없으면 영어), 학습 언어는 일본어(모국어가 일본어면 영어)
   const uiLang = LL.normalizeLang(chrome.i18n.getUILanguage());
   const native = LL.LANGUAGES.some(([c]) => c === uiLang) ? uiLang : 'en';
@@ -87,6 +100,7 @@
     hoverDelay: 300, // ms
     showFab: true, // 페이지 우측 하단 버튼 표시
     autoTranslate: false, // 페이지를 열면 바로 번역. 켜면 버튼은 숨긴다
+    hotkey: 'Alt+Shift+KeyT', // 번역 켜기/끄기 단축키 (LL.hotkeyFromEvent 형식)
   });
 
   LL.loadSettings = () => chrome.storage.sync.get({ ...LL.DEFAULTS });

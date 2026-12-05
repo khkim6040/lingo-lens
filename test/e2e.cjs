@@ -71,7 +71,7 @@ const check = async (name, fn) => {
     const res = await sendToggle();
     assert.equal(res.status, 'idle');
     assert.equal(res.needGesture, true);
-    assert.match(await toast.textContent(), /직접 클릭/);
+    assert.match(await toast.textContent(), /직접 클릭.*단축키\(Alt\+Shift\+T\)/);
     assert.equal(await page.textContent('#p1'), '오늘은 날씨가 정말 좋습니다.');
   });
 
@@ -198,6 +198,19 @@ const check = async (name, fn) => {
     await page.waitForFunction(() => document.querySelector('#p1').textContent.startsWith('오늘은'));
   });
 
+  await check('단축키 변경(Alt+K) → 새 키로 토글, 이전 키는 무시, 버튼 툴팁 갱신', async () => {
+    await sw.evaluate(() => chrome.storage.sync.set({ hotkey: 'Alt+KeyK' }));
+    await page.waitForFunction(() => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.fab').title.includes('(Alt+K)'));
+    await page.keyboard.press('Alt+Shift+KeyT');
+    await page.waitForTimeout(500);
+    assert.equal(await page.textContent('#p1'), '오늘은 날씨가 정말 좋습니다.');
+    await page.keyboard.press('Alt+KeyK');
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'));
+    await page.keyboard.press('Alt+KeyK');
+    await page.waitForFunction(() => document.querySelector('#p1').textContent.startsWith('오늘은'));
+    await sw.evaluate(() => chrome.storage.sync.remove('hotkey'));
+  });
+
   await check('Alt 모드: Alt 없이 호버하면 카드 안 뜸, Alt 누르면 뜸', async () => {
     await sw.evaluate(() => chrome.storage.sync.set({ hoverMode: 'alt' }));
     await fab.click();
@@ -280,6 +293,20 @@ const check = async (name, fn) => {
     const s = await sw.evaluate(() => chrome.storage.sync.get('targetLang'));
     assert.equal(s.targetLang, 'en');
     await popup.selectOption('#targetLang', 'ja');
+  });
+  await check('팝업 단축키 입력: 수식키 없으면 거부, 조합을 누르면 저장', async () => {
+    assert.equal(await popup.inputValue('#hotkey'), 'Alt+Shift+T');
+    assert.match(await popup.textContent('#hint'), /단축키\(Alt\+Shift\+T\)/);
+    await popup.click('#hotkey');
+    await popup.keyboard.press('KeyL');
+    assert.match(await popup.textContent('#hint'), /Ctrl, Alt/);
+    await popup.keyboard.press('Control+Shift+KeyL');
+    await popup.waitForFunction(async () => (await chrome.storage.sync.get('hotkey')).hotkey === 'Ctrl+Shift+KeyL');
+    assert.equal(await popup.inputValue('#hotkey'), 'Ctrl+Shift+L');
+    await popup.click('#hotkey');
+    await popup.keyboard.press('Escape');
+    assert.equal(await popup.inputValue('#hotkey'), 'Ctrl+Shift+L');
+    await sw.evaluate(() => chrome.storage.sync.remove('hotkey'));
   });
   await check('단어 삭제', async () => {
     await popup.locator('#wordbook li').first().locator('.wb-del').click();

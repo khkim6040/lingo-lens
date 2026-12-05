@@ -13,6 +13,7 @@ async function init() {
   const s = await LL.loadSettings();
   for (const key of ['targetLang', 'nativeLang', 'sourceLang', 'hoverMode']) $(key).value = s[key];
   $('hoverDelay').value = s.hoverDelay;
+  showHotkey(s.hotkey);
   $('showFab').checked = s.showFab;
   $('autoTranslate').checked = s.autoTranslate;
   $('showFab').disabled = s.autoTranslate; // 자동 번역 중엔 버튼을 항상 숨긴다
@@ -106,9 +107,42 @@ function bindSettings() {
     LL.saveSettings({ hoverDelay: ms });
   });
   $('showFab').addEventListener('change', (e) => LL.saveSettings({ showFab: e.target.checked }));
+  bindHotkeyRecorder();
   $('autoTranslate').addEventListener('change', (e) => {
     $('showFab').disabled = e.target.checked;
     LL.saveSettings({ autoTranslate: e.target.checked });
+  });
+}
+
+// ── 단축키 ─────────────────────────────────────────────
+let savedHotkey = LL.DEFAULTS.hotkey;
+
+function showHotkey(hotkey) {
+  savedHotkey = hotkey;
+  $('hotkey').value = LL.hotkeyLabel(hotkey);
+  setHint(LL.t('hint', LL.hotkeyLabel(hotkey)));
+}
+
+/** 입력칸을 누른 뒤 키 조합을 누르면 저장. 글자 입력과 겹치지 않게 Ctrl·Alt·⌘ 중 하나는 필수 */
+function bindHotkeyRecorder() {
+  const input = $('hotkey');
+  input.addEventListener('focus', () => {
+    input.value = '';
+    input.placeholder = LL.t('hotkeyRecording');
+  });
+  input.addEventListener('blur', () => {
+    input.value = LL.hotkeyLabel(savedHotkey);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') return;
+    e.preventDefault();
+    if (e.key === 'Escape') return input.blur();
+    if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return; // 수식키만 누른 상태
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) return setHint(LL.t('hotkeyNeedsModifier'), true);
+    const hotkey = LL.hotkeyFromEvent(e);
+    LL.saveSettings({ hotkey });
+    showHotkey(hotkey);
+    input.blur();
   });
 }
 

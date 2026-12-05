@@ -9,7 +9,7 @@
 
   class NeedUserGesture extends Error {
     constructor() {
-      super(LL.t('needGesture'));
+      super('NeedUserGesture'); // 안내 문구는 현재 단축키를 알고 있는 main.js가 만든다
       this.name = 'NeedUserGesture';
     }
   }

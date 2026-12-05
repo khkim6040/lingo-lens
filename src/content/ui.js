@@ -63,7 +63,7 @@
   const TEMPLATE = `
     <style>${STYLE}</style>
     <div class="toast" role="status" hidden></div>
-    <button class="fab" data-state="idle" title="${LL.t('fabTitle')}">訳</button>
+    <button class="fab" data-state="idle" title="${LL.t('fabTitle', LL.hotkeyLabel(LL.DEFAULTS.hotkey))}">訳</button>
     <div class="card" role="dialog" hidden>
       <div class="head">
         <span class="word"></span>
@@ -138,6 +138,10 @@
     }
 
     // ── FAB ─────────────────────────────────────────────
+    setHotkeyLabel(label) {
+      this.fab.title = LL.t('fabTitle', label);
+    }
+
     setFabVisible(visible) {
       this.fab.hidden = !visible;
     }

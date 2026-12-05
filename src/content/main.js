@@ -99,8 +99,9 @@
       const needGesture = e instanceof LL.NeedUserGesture;
       if (!needGesture) console.error('[Lingo Lens]', e);
       if (quiet && needGesture) startOnNextGesture();
-      say(e.message || String(e), { pulse: needGesture, duration: needGesture ? 7000 : 4500 });
-      return payload({ error: e.message || String(e), needGesture });
+      const msg = needGesture ? LL.t('needGesture', LL.hotkeyLabel(state.settings.hotkey)) : e.message || String(e);
+      say(msg, { pulse: needGesture, duration: needGesture ? 7000 : 4500 });
+      return payload({ error: msg, needGesture });
     }
   }
 
@@ -132,7 +133,7 @@
   addEventListener(
     'keydown',
     (e) => {
-      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyT') {
+      if (LL.hotkeyFromEvent(e) === state.settings.hotkey) {
         e.preventDefault();
         e.stopPropagation();
         toggle();
@@ -150,11 +151,14 @@
     return false;
   });
 
-  const fabVisible = (s) => s.showFab && !s.autoTranslate;
+  const applyUiSettings = (s) => {
+    ui.setFabVisible(s.showFab && !s.autoTranslate);
+    ui.setHotkeyLabel(LL.hotkeyLabel(s.hotkey));
+  };
 
   LL.loadSettings().then((s) => {
     state.settings = s;
-    ui.setFabVisible(fabVisible(s));
+    applyUiSettings(s);
     if (s.autoTranslate) start({ quiet: true });
   });
 
@@ -163,7 +167,7 @@
     const next = { ...state.settings };
     for (const [key, { newValue }] of Object.entries(changes)) next[key] = newValue ?? LL.DEFAULTS[key];
     state.settings = next;
-    ui.setFabVisible(fabVisible(next));
+    applyUiSettings(next);
 
     const langChanged = ['targetLang', 'nativeLang', 'sourceLang'].some((k) => k in changes);
     if (langChanged && state.status === 'active') {

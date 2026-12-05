@@ -97,10 +97,14 @@ label.check {
   justify-content: flex-start;
 }
 select,
-input[type='number'] {
+input[type='number'],
+#hotkey {
   width: 150px;
   font: inherit;
   padding: 2px 4px;
+}
+#hotkey {
+  cursor: pointer;
 }
 .wb-head {
   display: flex;
