@@ -8,15 +8,6 @@
   /** _locales/<lang>/messages.json의 문구. 치환값은 메시지 안의 $1, $2…에 들어간다. */
   LL.t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
 
-  LL.DEFAULTS = Object.freeze({
-    nativeLang: 'ko', // 뜻을 보여줄 언어
-    targetLang: 'ja', // 공부할 언어 (페이지를 이 언어로 번역)
-    sourceLang: 'auto', // 페이지 원문 언어. auto면 LanguageDetector로 감지
-    hoverMode: 'hover', // 'hover' | 'alt' (Alt 누른 채 호버)
-    hoverDelay: 300, // ms
-    showFab: true, // 페이지 우측 하단 버튼 표시
-  });
-
   // Chrome Translator API 지원 언어 중 일부
   // https://developer.chrome.com/docs/ai/translator-api#supported-languages
   LL.LANGUAGES = [
@@ -55,6 +46,19 @@
     const na = LL.normalizeLang(a);
     return na !== null && na === LL.normalizeLang(b);
   };
+
+  // 모국어 기본값은 브라우저 UI 언어(목록에 없으면 영어), 학습 언어는 일본어(모국어가 일본어면 영어)
+  const uiLang = LL.normalizeLang(chrome.i18n.getUILanguage());
+  const native = LL.LANGUAGES.some(([c]) => c === uiLang) ? uiLang : 'en';
+
+  LL.DEFAULTS = Object.freeze({
+    nativeLang: native, // 뜻을 보여줄 언어
+    targetLang: native === 'ja' ? 'en' : 'ja', // 공부할 언어 (페이지를 이 언어로 번역)
+    sourceLang: 'auto', // 페이지 원문 언어. auto면 LanguageDetector로 감지
+    hoverMode: 'hover', // 'hover' | 'alt' (Alt 누른 채 호버)
+    hoverDelay: 300, // ms
+    showFab: true, // 페이지 우측 하단 버튼 표시
+  });
 
   LL.loadSettings = () => chrome.storage.sync.get({ ...LL.DEFAULTS });
   LL.saveSettings = (patch) => chrome.storage.sync.set(patch);
