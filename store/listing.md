@@ -4,7 +4,7 @@
 
 - 카테고리: 교육 (Education)
 - 이미지: `npm run store:shots` → `store/out/{ko,en}/`
-  - 스크린샷: `1-translate.png`, `2-reading-mode.png`, `3-wordbook.png` (1280×800)
+  - 스크린샷: `1-translate.png`, `2-reading-mode.png`, `3-wordbook.png`, `4-settings.png` (1280×800)
   - 작은 프로모션 타일: `promo-440x280.png`
   - 스토어 아이콘: `icons/icon128.png`
 - 개인정보처리방침 URL: https://github.com/khkim6040/lingo-lens/blob/main/PRIVACY.md (main에 푸시한 뒤 열리는지 확인)

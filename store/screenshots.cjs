@@ -15,6 +15,8 @@ const COPY = {
     article: 'article-ko.html',
     popupTitle: '저장한 단어는 단어장에 모입니다',
     popupSub: 'CSV로 내보내 Anki에서 복습할 수 있습니다.',
+    settingsTitle: '39개 언어, 자동 번역',
+    settingsSub: '배울 언어와 모국어를 고르고, 페이지를 열자마자 번역되게 할 수 있습니다.',
     tagline: '읽으면서 배우는 외국어',
     taglineSub: '번역된 페이지의 단어에 마우스만 올리세요',
   },
@@ -22,6 +24,8 @@ const COPY = {
     article: 'article-en.html',
     popupTitle: 'Saved words go to your wordbook',
     popupSub: 'Export them to CSV and review in Anki.',
+    settingsTitle: '39 languages, auto-translate',
+    settingsSub: 'Pick the language you learn and your own, and have pages translated as soon as they open.',
     tagline: 'Learn a language by reading the web',
     taglineSub: 'Hover over any word to see its meaning',
   },
@@ -39,6 +43,20 @@ async function hoverAndWait(page, selector, needle) {
     const m = document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning');
     return !m.classList.contains('loading');
   });
+}
+
+/** 팝업 캡처를 캡션과 함께 보라색 배경에 배치해 1280×800으로 저장 */
+async function framed(frame, title, sub, png, file) {
+  await frame.setContent(`
+    <body style="margin:0;width:1280px;height:800px;display:flex;align-items:center;gap:72px;padding:0 110px;box-sizing:border-box;
+      background:linear-gradient(135deg, ${BRAND}, #7c3aed);color:#fff;word-break:keep-all;${font}">
+      <div style="flex:1">
+        <div style="font-size:46px;font-weight:800;line-height:1.3">${title}</div>
+        <div style="font-size:24px;opacity:.85;margin-top:18px;line-height:1.5">${sub}</div>
+      </div>
+      <img src="data:image/png;base64,${png.toString('base64')}" style="border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.35)">
+    </body>`);
+  await frame.screenshot({ path: file });
 }
 
 async function shoot(locale) {
@@ -90,18 +108,16 @@ async function shoot(locale) {
   await popup.setViewportSize({ width: 340, height: 200 });
   await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
   await popup.waitForFunction(() => document.querySelectorAll('#wordbook li').length === 3);
-  const popupPng = (await popup.screenshot({ fullPage: true })).toString('base64');
   const frame = await ctx.newPage();
-  await frame.setContent(`
-    <body style="margin:0;width:1280px;height:800px;display:flex;align-items:center;gap:72px;padding:0 110px;box-sizing:border-box;
-      background:linear-gradient(135deg, ${BRAND}, #7c3aed);color:#fff;${font}">
-      <div style="flex:1">
-        <div style="font-size:46px;font-weight:800;line-height:1.3">${c.popupTitle}</div>
-        <div style="font-size:24px;opacity:.85;margin-top:18px">${c.popupSub}</div>
-      </div>
-      <img src="data:image/png;base64,${popupPng}" style="border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.35)">
-    </body>`);
-  await frame.screenshot({ path: `${out}/3-wordbook.png` });
+  await framed(frame, c.popupTitle, c.popupSub, await popup.screenshot({ fullPage: true }), `${out}/3-wordbook.png`);
+
+  // 4. 설정을 펼친 팝업(자동 번역 켬). 단어장 부분은 잘라 낸다
+  await sw.evaluate(() => chrome.storage.sync.set({ autoTranslate: true }));
+  await popup.reload();
+  await popup.click('summary');
+  const cut = await popup.evaluate(() => document.querySelector('section').getBoundingClientRect().top);
+  const settingsPng = await popup.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: 340, height: Math.floor(cut) } });
+  await framed(frame, c.settingsTitle, c.settingsSub, settingsPng, `${out}/4-settings.png`);
 
   // 작은 프로모션 타일 440×280
   await frame.setContent(`
