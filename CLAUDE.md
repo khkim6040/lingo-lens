@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 개요
+
+Chrome MV3 익스텐션. 페이지를 학습 언어로 번역하고, 번역된 단어에 호버하면 모국어 뜻 카드를 띄운다.
+번역은 Chrome 내장 Translator / LanguageDetector API(온디바이스)만 쓴다. 빌드 단계·번들러·린터·외부 런타임 의존성이 없다 — 소스 파일이 그대로 로드된다.
+
+## 명령
+
+```bash
+npm i && npx playwright install chromium   # 최초 1회
+npm test                                     # = node test/e2e.cjs
+```
+
+- 결과는 `PASS/FAIL <시나리오명>` 목록과 `n/m passed`로 출력되고, 스크린샷은 `test/out/`(gitignore)에 남는다.
+- **단일 테스트 실행 기능은 없다.** `test/e2e.cjs`의 `check(...)` 블록들은 하나의 브라우저·페이지 상태(번역 on/off, 단어장 내용, 언어쌍 생성 여부)를 순서대로 공유하므로, 하나만 떼어 돌리면 앞 단계 상태가 없어 실패한다. 범위를 줄이려면 뒤쪽 블록을 임시로 주석 처리한다.
+- 수동 확인: `chrome://extensions` → 개발자 모드 → 이 폴더를 "압축해제된 확장 프로그램 로드". Chrome 138+ & HTTPS 페이지 필요.
+
+## 아키텍처
+
+### 모듈 시스템: `globalThis.LL` 네임스페이스
+ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. content script들은 같은 isolated world를 공유하므로 **`manifest.json`의 `content_scripts[0].js` 순서가 곧 의존성 순서**다 (`settings → engine → ui → page-translator → lookup → main`). 파일을 추가하면 manifest에 올바른 위치로 넣어야 한다. `src/shared/settings.js`는 popup(`popup.html`의 `<script>`)에서도 같은 방식으로 쓴다.
+
+### 실행 흐름
+- `content/main.js` — 상태 머신 `idle → starting → active`. FAB 클릭·`Alt+Shift+T` keydown·popup 메시지(`LL_TOGGLE`, `LL_GET_STATUS`)가 모두 `toggle()`로 모인다. 상태 변경 시 `LL_STATUS`를 background로 보내 툴바 배지를 단다(`background.js`는 그것만 한다).
+- `start()`가 `Engine`을 만들고, 원문 언어 == 학습 언어면 **읽기 모드**(`PageTranslator` 없이 `WordLookup`만, `isTarget = LL.isReadableText`), 아니면 번역 모드(`isTarget = page.isTranslated`).
+- `content/engine.js` — Translator 2개: `forward`(원문→학습어, 페이지 번역), `backward`(학습어→모국어, 뜻 조회). 교체 가능한 인터페이스는 `init / translate / lookup / destroy`.
+- `content/page-translator.js` — 텍스트 노드의 `nodeValue`만 교체(DOM 구조 불변). `originals: Map<Text,string>` + `applied: WeakMap`으로 "우리가 쓴 값인지"를 판별해 페이지 자체 변경과 구분하고 복원한다. IntersectionObserver로 지연 번역, MutationObserver로 동적 콘텐츠 처리, 단일 순차 큐(`pump`).
+- `content/lookup.js` — DOM을 쪼개지 않는다: `caretPositionFromPoint` → `Intl.Segmenter(word).containing()`으로 단어 탐색, 하이라이트는 CSS Custom Highlight API(`lingo-lens-hover`).
+- `content/ui.js` — `<lingo-lens-root>` Shadow DOM 안의 FAB·토스트·카드. 테스트는 `lingo-lens-root .fab` 같은 셀렉터로 접근한다.
+- `popup/popup.js` — 설정은 `chrome.storage.sync`, 단어장은 `chrome.storage.local`(`wordbook` 키). content script는 `storage.onChanged`로 설정을 반영하고, 언어 설정이 바뀌면 번역을 끈다. 이미 열려 있던 탭에 content script가 없으면 popup이 manifest의 파일 목록으로 `scripting.executeScript`/`insertCSS` 주입 후 재전송한다.
+
+### 핵심 제약: 사용자 활성화(user activation)
+`Translator.create()`는 모델이 `downloadable`이면 사용자 활성화가 필요하고, Chrome은 사이트가 그 언어쌍으로 한 번 create()하기 전까지 항상 `downloadable`로 보고한다. popup 클릭은 페이지 활성화가 아니므로 **사이트별 첫 실행은 페이지 내 FAB 클릭이나 keydown으로만 가능**하다. 그래서:
+- 단축키를 `chrome.commands`가 아닌 페이지 `keydown` 리스너로 구현했다.
+- `Engine.init()`은 두 `create()`를 같은 틱에 시작한다(활성화 유효 시간 내).
+- `NotAllowedError`는 `LL.NeedUserGesture`로 변환되어 안내 토스트로 이어진다.
+이 흐름을 바꾸는 수정은 이 제약을 깨지 않는지 확인해야 한다.
+
+## 테스트 구조
+
+- `test/e2e.cjs`가 익스텐션을 임시 폴더로 복사하고 manifest의 content script 맨 앞에 `test/mock-ai.js`를 끼워 넣은 뒤 실제 Chromium에 로드한다. 실제 Chrome AI 대신 mock만 쓰며, mock도 "미생성 언어쌍 + 활성화 없음 → NotAllowedError"를 재현한다.
+- mock 번역은 사전(`KO_JA`, `JA_KO`) 기반이다. `test/site/*.html`에 문장을 추가하면 mock 사전에도 대응 항목을 넣어야 기대값이 맞는다(없으면 `[ja]원문` / `뜻:원문`).
+- 테스트 사이트는 `127.0.0.1` 로컬 서버(localhost는 secure context)로 제공된다.
+- Playwright의 `evaluate`/클릭은 ~5초간 일시적 활성화를 남기므로, "활성화 없는 popup 토글"은 `sendToggle()`이 5.5초 기다린 뒤 service worker에서 `setTimeout`으로 메시지를 보낸다.
+- 마지막 체크는 콘솔/페이지 에러가 하나도 없어야 통과한다.
+
+## 알려진 한계 (README 기준, 의도된 현 상태)
+
+인라인 태그로 끊긴 문장은 조각별 번역, 뜻은 단어 단독 번역(문맥·기본형 없음), 번역·뜻 조회가 인스턴스별 순차 실행, SRS 없음(CSV → Anki), 최상위 프레임만 지원·속성(placeholder/alt) 미번역.
