@@ -94,6 +94,10 @@ const check = async (name, fn) => {
     assert.equal(await page.inputValue('#inp'), '입력창 값');
   });
 
+  await check('원문 문자(한글)가 없는 조각은 그대로 (파일명·영어 이름)', async () => {
+    assert.equal(await page.textContent('#latin'), 'manifest.json · Gwanho Kim');
+  });
+
   await check('화면 밖 문단은 지연 번역(아직 원문)', async () => {
     assert.equal(await page.textContent('#far'), '아주 아래에 있는 문장입니다.');
   });

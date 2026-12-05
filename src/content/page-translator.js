@@ -14,6 +14,18 @@
   ].join(',');
   const HAS_LETTER = /\p{L}/u;
 
+  // 원문이 고유 문자를 쓰는 언어면, 그 문자가 없는 조각(파일명·영어 UI·사람 이름 등)은 번역하지 않는다.
+  // 라틴 문자 언어는 구분할 수 없어 거르지 않는다.
+  const HAN = '\\p{Script=Han}';
+  const SOURCE_SCRIPT = {
+    ko: '\\p{Script=Hangul}',
+    ja: `\\p{Script=Hiragana}|\\p{Script=Katakana}|${HAN}`,
+    zh: HAN,
+    'zh-Hant': HAN,
+    ru: '\\p{Script=Cyrillic}',
+    th: '\\p{Script=Thai}',
+  };
+
   /** 학습 대상이 될 수 있는 텍스트 노드인지 (코드·입력창·translate="no" 등 제외) */
   LL.isReadableText = (node) => {
     if (node?.nodeType !== Node.TEXT_NODE || !HAS_LETTER.test(node.nodeValue)) return false;
@@ -24,6 +36,8 @@
   class PageTranslator {
     constructor(engine, { onProgress } = {}) {
       this.engine = engine;
+      const script = SOURCE_SCRIPT[engine.source];
+      this.sourceScript = script ? new RegExp(script, 'u') : null;
       this.onProgress = onProgress;
       this.originals = new Map(); // Text → 원문
       this.applied = new WeakMap(); // Text → 우리가 써 넣은 번역문
@@ -69,6 +83,7 @@
 
     addPending(node) {
       if (this.originals.has(node) || !LL.isReadableText(node)) return;
+      if (this.sourceScript && !this.sourceScript.test(node.nodeValue)) return;
       const el = node.parentElement;
       let set = this.pending.get(el);
       if (!set) {

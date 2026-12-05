@@ -32,7 +32,7 @@ ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. c
 - `content/main.js` — 상태 머신 `idle → starting → active`. FAB 클릭·`Alt+Shift+T` keydown·popup 메시지(`LL_TOGGLE`, `LL_GET_STATUS`)가 모두 `toggle()`로 모인다. 상태 변경 시 `LL_STATUS`를 background로 보내 툴바 배지를 단다(`background.js`는 그것만 한다).
 - `start()`가 `Engine`을 만들고, 원문 언어 == 학습 언어면 **읽기 모드**(`PageTranslator` 없이 `WordLookup`만, `isTarget = LL.isReadableText`), 아니면 번역 모드(`isTarget = page.isTranslated`).
 - `content/engine.js` — Translator 2개: `forward`(원문→학습어, 페이지 번역), `backward`(학습어→모국어, 뜻 조회). 교체 가능한 인터페이스는 `init / translate / lookup / destroy`.
-- `content/page-translator.js` — 텍스트 노드의 `nodeValue`만 교체(DOM 구조 불변). `originals: Map<Text,string>` + `applied: WeakMap`으로 "우리가 쓴 값인지"를 판별해 페이지 자체 변경과 구분하고 복원한다. IntersectionObserver로 지연 번역, MutationObserver로 동적 콘텐츠 처리, 단일 순차 큐(`pump`).
+- `content/page-translator.js` — 텍스트 노드의 `nodeValue`만 교체(DOM 구조 불변). `originals: Map<Text,string>` + `applied: WeakMap`으로 "우리가 쓴 값인지"를 판별해 페이지 자체 변경과 구분하고 복원한다. IntersectionObserver로 지연 번역, MutationObserver로 동적 콘텐츠 처리, 단일 순차 큐(`pump`). 원문이 비라틴 문자 언어면 그 문자가 없는 텍스트 노드는 건너뛴다(`SOURCE_SCRIPT`).
 - `content/lookup.js` — DOM을 쪼개지 않는다: `caretPositionFromPoint` → `Intl.Segmenter(word).containing()`으로 단어 탐색, 하이라이트는 CSS Custom Highlight API(`lingo-lens-hover`).
 - `content/ui.js` — `<lingo-lens-root>` Shadow DOM 안의 FAB·토스트·카드. 테스트는 `lingo-lens-root .fab` 같은 셀렉터로 접근한다.
 - `popup/popup.js` — 설정은 `chrome.storage.sync`, 단어장은 `chrome.storage.local`(`wordbook` 키). content script는 `storage.onChanged`로 설정을 반영하고, 언어 설정이 바뀌면 번역을 끈다. 이미 열려 있던 탭에 content script가 없으면 popup이 manifest의 파일 목록으로 `scripting.executeScript`/`insertCSS` 주입 후 재전송한다.
