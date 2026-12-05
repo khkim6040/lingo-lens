@@ -29,7 +29,7 @@
 번역은 Chrome에 내장된 번역 기능이 기기 안에서 처리합니다. API 키도 비용도 필요 없고, 페이지 내용을 외부 서버로 보내지 않습니다.
 
 ■ 사용 방법
-페이지 오른쪽 아래의 訳 버튼을 누르거나 Alt+Shift+T를 누르세요. 처음 쓰는 사이트에서는 언어팩을 내려받는 동안 버튼에 진행률이 표시됩니다.
+페이지 오른쪽 아래의 訳 버튼을 누르거나 단축키 Alt+Shift+T를 누르세요. 단축키는 설정에서 바꿀 수 있습니다. 처음 쓰는 사이트에서는 언어팩을 내려받는 동안 버튼에 진행률이 표시됩니다.
 툴바 팝업에서 학습 언어와 모국어를 고를 수 있습니다.
 
 ■ 요구 사항
@@ -57,7 +57,7 @@ The news and blogs you already read become your study material. Hover over a tra
 Translation runs on your device using Chrome's built-in translator. No API key, no cost, and page content is never sent to an outside server.
 
 ■ How to use
-Click the 訳 button at the bottom right of a page, or press Alt+Shift+T. On a new site, the button shows download progress while the language pack is fetched.
+Click the 訳 button at the bottom right of a page, or press Alt+Shift+T (you can change the shortcut in settings). On a new site, the button shows download progress while the language pack is fetched.
 Pick your learning and native languages in the toolbar popup.
 
 ■ Requirements

@@ -31,7 +31,7 @@ Used only together with activeTab: if the current tab was opened before installa
 **Host permission (content script on <all_urls>)**
 
 ```text
-The content script must already be present on every page because Chrome's built-in Translator API only lets a site create a translation model in response to a user gesture on the page itself (a click or key press). The extension therefore puts a small on-page button and an Alt+Shift+T keyboard listener on the page; a click in the toolbar popup does not count as a gesture on the page. The optional auto-translate setting also needs to run when a page loads. The script reads page text only to translate it and look up words on the device with Chrome's built-in Translator API; no page content is sent anywhere.
+The content script must already be present on every page because Chrome's built-in Translator API only lets a site create a translation model in response to a user gesture on the page itself (a click or key press). The extension therefore puts a small on-page button and a keyboard-shortcut listener (Alt+Shift+T by default, configurable) on the page; a click in the toolbar popup does not count as a gesture on the page. The optional auto-translate setting also needs to run when a page loads. The script reads page text only to translate it and look up words on the device with Chrome's built-in Translator API; no page content is sent anywhere.
 ```
 
 ## Remote code
