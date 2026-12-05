@@ -35,7 +35,7 @@
 ■ 요구 사항
 • 데스크톱 Chrome 138 이상 (Chrome 내장 Translator API)
 • HTTPS 페이지에서 동작합니다.
-• 지원 언어: 한국어, 일본어, 영어, 중국어(간체·번체), 스페인어, 프랑스어, 독일어, 이탈리아어, 포르투갈어, 러시아어, 베트남어, 태국어, 인도네시아어
+• 지원 언어(39개): 한국어, 일본어, 영어, 중국어(간체·번체), 아랍어, 불가리아어, 벵골어, 체코어, 덴마크어, 독일어, 그리스어, 스페인어, 핀란드어, 프랑스어, 히브리어, 힌디어, 크로아티아어, 헝가리어, 인도네시아어, 이탈리아어, 칸나다어, 리투아니아어, 마라티어, 네덜란드어, 노르웨이어, 폴란드어, 포르투갈어, 루마니아어, 러시아어, 슬로바키아어, 슬로베니아어, 스웨덴어, 타밀어, 텔루구어, 태국어, 튀르키예어, 우크라이나어, 베트남어
 ```
 
 ## English detailed description
@@ -63,5 +63,5 @@ Pick your learning and native languages in the toolbar popup.
 ■ Requirements
 • Desktop Chrome 138 or later (Chrome's built-in Translator API)
 • Works on HTTPS pages.
-• Languages: Korean, Japanese, English, Chinese (Simplified/Traditional), Spanish, French, German, Italian, Portuguese, Russian, Vietnamese, Thai, Indonesian
+• Languages (39): Korean, Japanese, English, Chinese (Simplified/Traditional), Arabic, Bulgarian, Bengali, Czech, Danish, German, Greek, Spanish, Finnish, French, Hebrew, Hindi, Croatian, Hungarian, Indonesian, Italian, Kannada, Lithuanian, Marathi, Dutch, Norwegian, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian, Vietnamese
 ```

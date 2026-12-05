@@ -269,6 +269,11 @@ const check = async (name, fn) => {
     assert.equal(await popup.textContent('#wbCount'), '(2)');
     assert.equal(await popup.inputValue('#targetLang'), 'ja');
   });
+  await check('팝업 언어 목록 = Translator API 지원 언어 39개, 별칭 정규화', async () => {
+    assert.equal(await popup.locator('#targetLang option').count(), 39);
+    assert.equal(await popup.locator('#sourceLang option').count(), 40); // + 자동 감지
+    assert.deepEqual(await popup.evaluate(() => ['nb-NO', 'iw', 'zh-TW', 'pt-BR'].map(LL.normalizeLang)), ['no', 'he', 'zh-Hant', 'pt']);
+  });
   await check('팝업 설정 변경 → storage.sync 반영', async () => {
     await popup.click('summary');
     await popup.selectOption('#targetLang', 'en');
