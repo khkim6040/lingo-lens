@@ -14,6 +14,8 @@ async function init() {
   for (const key of ['targetLang', 'nativeLang', 'sourceLang', 'hoverMode']) $(key).value = s[key];
   $('hoverDelay').value = s.hoverDelay;
   $('showFab').checked = s.showFab;
+  $('autoTranslate').checked = s.autoTranslate;
+  $('showFab').disabled = s.autoTranslate; // 자동 번역 중엔 버튼을 항상 숨긴다
   bindSettings();
 
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -104,6 +106,10 @@ function bindSettings() {
     LL.saveSettings({ hoverDelay: ms });
   });
   $('showFab').addEventListener('change', (e) => LL.saveSettings({ showFab: e.target.checked }));
+  $('autoTranslate').addEventListener('change', (e) => {
+    $('showFab').disabled = e.target.checked;
+    LL.saveSettings({ autoTranslate: e.target.checked });
+  });
 }
 
 // ── 단어장 ────────────────────────────────────────────

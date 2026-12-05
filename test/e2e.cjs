@@ -280,6 +280,27 @@ function centerOf(page, selector, needle, childIndex = 0) {
     await ja.screenshot({ path: `${OUT}/reading-mode.png` });
   });
 
+  // ── 자동 번역: 처음 보는 사이트(127.0.0.1 ≠ localhost)라 첫 클릭까지 기다렸다가 시작 ──────
+  await sw.evaluate(() => chrome.storage.sync.set({ autoTranslate: true }));
+  const auto = await ctx.newPage();
+  auto.on('pageerror', (e) => errors.push(`auto pageerror: ${e.message}`));
+  await auto.goto(`${BASE.replace('localhost', '127.0.0.1')}/ko.html`);
+  await check('자동 번역 on → 버튼 숨김, 활성화 없으면 대기 후 첫 클릭에 번역', async () => {
+    await auto.locator('lingo-lens-root').waitFor({ state: 'attached' });
+    await auto.waitForTimeout(800);
+    assert.equal(await auto.locator('lingo-lens-root .fab').isVisible(), false);
+    assert.equal(await auto.locator('lingo-lens-root .toast').isVisible(), false);
+    assert.equal(await auto.textContent('#p1'), '오늘은 날씨가 정말 좋습니다.');
+    await auto.mouse.click(950, 700);
+    await auto.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'), null, { timeout: 5000 });
+  });
+  await check('자동 번역: 이미 만든 언어쌍이면 열자마자 번역', async () => {
+    await auto.reload();
+    await auto.waitForFunction(() => document.querySelector('#p1').textContent.includes('天気'), null, { timeout: 5000 });
+  });
+  await sw.evaluate(() => chrome.storage.sync.set({ autoTranslate: false }));
+  await auto.close();
+
   // ── 팝업 ──────────────────────────────────────────────
   const popup = await ctx.newPage();
   popup.on('pageerror', (e) => errors.push(`popup pageerror: ${e.message}`));

@@ -37,6 +37,7 @@
   "hoverModeHover": { "message": "마우스 올리기" },
   "hoverModeAlt": { "message": "Alt(⌥) 누른 채 올리기" },
   "hoverDelay": { "message": "호버 지연 (ms)" },
+  "autoTranslate": { "message": "페이지를 열면 자동 번역 (訳 버튼 숨김)" },
   "showFab": { "message": "페이지에 訳 버튼 표시" },
   "wordbook": { "message": "단어장" },
   "exportCsv": { "message": "CSV 내보내기" },

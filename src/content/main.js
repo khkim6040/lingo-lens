@@ -38,15 +38,18 @@
     chrome.runtime.sendMessage({ type: 'LL_STATUS', status }).catch(() => {});
   }
 
-  async function start() {
+  /** quiet: 자동 번역용. 토스트 없이 시도하고, 사용자 활성화가 필요하면 다음 클릭/키 입력 때 다시 시작한다. */
+  async function start({ quiet = false } = {}) {
     if (state.status !== 'idle') return payload();
+    gestureWait?.abort();
+    const say = quiet ? () => {} : (...args) => ui.toast(...args);
     if (!window.isSecureContext) {
-      ui.toast(LL.t('httpsOnlyDetail'));
+      say(LL.t('httpsOnlyDetail'));
       return payload({ error: LL.t('httpsOnly') });
     }
     if (!LL.Engine.supported()) {
       const msg = LL.t('apiUnsupported');
-      ui.toast(msg);
+      say(msg);
       return payload({ error: msg });
     }
 
@@ -84,7 +87,7 @@
       setStatus('active');
       page?.start();
       state.lookup.enable();
-      ui.toast(
+      say(
         reading
           ? LL.t('readingMode', LL.langLabel(target))
           : LL.t('translating', LL.langLabel(source), LL.langLabel(target)),
@@ -95,8 +98,19 @@
       setStatus('idle');
       const needGesture = e instanceof LL.NeedUserGesture;
       if (!needGesture) console.error('[Lingo Lens]', e);
-      ui.toast(e.message || String(e), { pulse: needGesture, duration: needGesture ? 7000 : 4500 });
+      if (quiet && needGesture) startOnNextGesture();
+      say(e.message || String(e), { pulse: needGesture, duration: needGesture ? 7000 : 4500 });
       return payload({ error: e.message || String(e), needGesture });
+    }
+  }
+
+  // 사이트별 첫 실행은 활성화가 필요하므로(파일 머리 주석), 자동 번역은 페이지에서 처음 클릭/키 입력할 때 이어서 시작한다.
+  let gestureWait = null;
+  function startOnNextGesture() {
+    gestureWait = new AbortController();
+    const go = () => start({ quiet: true });
+    for (const type of ['pointerdown', 'keydown']) {
+      addEventListener(type, go, { capture: true, once: true, signal: gestureWait.signal });
     }
   }
 
@@ -136,9 +150,12 @@
     return false;
   });
 
+  const fabVisible = (s) => s.showFab && !s.autoTranslate;
+
   LL.loadSettings().then((s) => {
     state.settings = s;
-    ui.setFabVisible(s.showFab);
+    ui.setFabVisible(fabVisible(s));
+    if (s.autoTranslate) start({ quiet: true });
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -146,7 +163,7 @@
     const next = { ...state.settings };
     for (const [key, { newValue }] of Object.entries(changes)) next[key] = newValue ?? LL.DEFAULTS[key];
     state.settings = next;
-    ui.setFabVisible(next.showFab);
+    ui.setFabVisible(fabVisible(next));
 
     const langChanged = ['targetLang', 'nativeLang', 'sourceLang'].some((k) => k in changes);
     if (langChanged && state.status === 'active') {

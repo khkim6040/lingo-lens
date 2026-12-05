@@ -58,6 +58,7 @@
     hoverMode: 'hover', // 'hover' | 'alt' (Alt 누른 채 호버)
     hoverDelay: 300, // ms
     showFab: true, // 페이지 우측 하단 버튼 표시
+    autoTranslate: false, // 페이지를 열면 바로 번역. 켜면 버튼은 숨긴다
   });
 
   LL.loadSettings = () => chrome.storage.sync.get({ ...LL.DEFAULTS });

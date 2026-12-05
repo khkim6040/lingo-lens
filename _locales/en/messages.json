@@ -37,6 +37,7 @@
   "hoverModeHover": { "message": "Hover" },
   "hoverModeAlt": { "message": "Hover while holding Alt(⌥)" },
   "hoverDelay": { "message": "Hover delay (ms)" },
+  "autoTranslate": { "message": "Translate pages automatically (hides the 訳 button)" },
   "showFab": { "message": "Show the 訳 button on pages" },
   "wordbook": { "message": "Wordbook" },
   "exportCsv": { "message": "Export CSV" },
