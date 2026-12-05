@@ -37,6 +37,7 @@
 
 ```text
 manifest.json
+_locales/                    UI 문구 (ko, en)
 src/
   shared/settings.js         설정(storage.sync)·단어장(storage.local), content script와 popup 공용
   content/engine.js          Translator/LanguageDetector 래퍼 (forward: 원문→학습어, backward: 학습어→모국어)

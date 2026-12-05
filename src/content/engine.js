@@ -9,10 +9,7 @@
 
   class NeedUserGesture extends Error {
     constructor() {
-      super(
-        '처음 쓰는 사이트에서는 언어 모델 사용을 위해 페이지 안에서 직접 클릭이 필요합니다. ' +
-          '우측 하단 訳 버튼(또는 Alt+Shift+T)을 눌러 주세요.',
-      );
+      super(LL.t('needGesture'));
       this.name = 'NeedUserGesture';
     }
   }
@@ -24,7 +21,7 @@
     const options = { sourceLanguage, targetLanguage };
     const availability = await Translator.availability(options);
     if (availability === 'unavailable') {
-      throw new Error(`이 기기에서는 ${sourceLanguage} → ${targetLanguage} 번역을 지원하지 않습니다.`);
+      throw new Error(LL.t('pairUnsupported', sourceLanguage, targetLanguage));
     }
     try {
       // 'downloadable'이면 create()가 모델을 내려받는다. 이때 사용자 활성화(클릭/키 입력)가 필요하다.

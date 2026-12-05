@@ -10,10 +10,15 @@ const http = require('node:http');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
 
-/** 익스텐션 사본을 만들고 content script 맨 앞에 mock-ai.js를 끼워 넣는다 */
+/**
+ * 익스텐션 사본을 만들고 content script 맨 앞에 mock-ai.js를 끼워 넣는다.
+ * UI 언어는 OS를 따라가고 macOS에선 플래그로 못 바꾸므로, 기본 로케일(en)을 ko 문구로 덮어 한국어 UI로 고정한다.
+ */
 function buildTestExtension() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingo-lens-test-'));
-  for (const f of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  for (const f of ['manifest.json', 'src', 'icons', '_locales']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  fs.rmSync(path.join(dir, '_locales'), { recursive: true });
+  fs.cpSync(path.join(ROOT, '_locales', 'ko'), path.join(dir, '_locales', 'en'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, 'mock-ai.js'), path.join(dir, 'mock-ai.js'));
   const mf = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   mf.content_scripts[0].js.unshift('mock-ai.js');
@@ -104,6 +109,11 @@ function centerOf(page, selector, needle, childIndex = 0) {
           }, 100),
         ),
     );
+
+  await check('_locales: ko·en 메시지 키가 같음', async () => {
+    const keys = (l) => Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, '_locales', l, 'messages.json'), 'utf8'))).sort();
+    assert.deepEqual(keys('en'), keys('ko'));
+  });
 
   await check('팝업(사용자 활성화 없음)으로 첫 실행 → needGesture 안내', async () => {
     const res = await sendToggle();

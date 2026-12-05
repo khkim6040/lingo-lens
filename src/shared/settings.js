@@ -5,6 +5,9 @@
 (() => {
   const LL = (globalThis.LL ??= {});
 
+  /** _locales/<lang>/messages.json의 문구. 치환값은 메시지 안의 $1, $2…에 들어간다. */
+  LL.t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
+
   LL.DEFAULTS = Object.freeze({
     nativeLang: 'ko', // 뜻을 보여줄 언어
     targetLang: 'ja', // 공부할 언어 (페이지를 이 언어로 번역)

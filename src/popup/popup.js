@@ -5,6 +5,8 @@ let tab;
 init();
 
 async function init() {
+  document.documentElement.lang = chrome.i18n.getUILanguage();
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = LL.t(node.dataset.i18n);
   $('unsupported').hidden = 'Translator' in self;
   fillLanguageSelects();
 
@@ -55,7 +57,7 @@ async function onToggle() {
     setStatus(res);
     if (res?.error) setHint(res.error, true);
   } catch {
-    setHint('이 페이지(chrome://, 웹 스토어 등)에서는 사용할 수 없습니다.', true);
+    setHint(LL.t('pageUnsupported'), true);
   } finally {
     btn.disabled = false;
   }
@@ -67,12 +69,12 @@ function setStatus(res) {
   el.dataset.state = status;
   if (status === 'active') {
     el.textContent = LL.sameLang(res.source, res.target)
-      ? `ON · ${res.target} 읽기 모드`
+      ? LL.t('statusReading', res.target)
       : `ON · ${res.source} → ${res.target}`;
   } else {
-    el.textContent = status === 'starting' ? '준비 중…' : 'OFF';
+    el.textContent = status === 'starting' ? LL.t('statusStarting') : 'OFF';
   }
-  $('toggle').textContent = status === 'active' ? '원문으로 되돌리기' : '이 페이지 번역';
+  $('toggle').textContent = LL.t(status === 'active' ? 'toggleOff' : 'toggleOn');
 }
 
 function setHint(text, isError = false) {
@@ -84,7 +86,7 @@ function setHint(text, isError = false) {
 // ── 설정 ──────────────────────────────────────────────
 function fillLanguageSelects() {
   const opts = (withAuto) =>
-    (withAuto ? [['auto', '자동 감지']] : [])
+    (withAuto ? [['auto', LL.t('autoDetect')]] : [])
       .concat(LL.LANGUAGES)
       .map(([code, label]) => new Option(`${label} (${code})`, code));
   $('targetLang').append(...opts(false));
@@ -121,7 +123,7 @@ function renderWordbook(list) {
       const li = el('li');
       const top = el('div', 'wb-top');
       const del = el('button', 'wb-del', '×');
-      del.title = '삭제';
+      del.title = LL.t('deleteWord');
       del.addEventListener('click', () => LL.removeWord(w.id));
       top.append(el('strong', '', w.word), el('span', 'wb-meaning', w.meaning || ''), del);
       li.append(top);
@@ -174,14 +176,14 @@ async function onClear() {
   const btn = $('clear');
   if (!clearArmed) {
     clearArmed = true;
-    btn.textContent = '한 번 더 누르면 삭제';
+    btn.textContent = LL.t('clearConfirm');
     setTimeout(() => {
       clearArmed = false;
-      btn.textContent = '전체 삭제';
+      btn.textContent = LL.t('clearAll');
     }, 3000);
     return;
   }
   clearArmed = false;
-  btn.textContent = '전체 삭제';
+  btn.textContent = LL.t('clearAll');
   await LL.clearWordbook();
 }

@@ -63,22 +63,22 @@
   const TEMPLATE = `
     <style>${STYLE}</style>
     <div class="toast" role="status" hidden></div>
-    <button class="fab" data-state="idle" title="Lingo Lens 번역 켜기/끄기 (Alt+Shift+T)">訳</button>
+    <button class="fab" data-state="idle" title="${LL.t('fabTitle')}">訳</button>
     <div class="card" role="dialog" hidden>
       <div class="head">
         <span class="word"></span>
-        <button class="speak" title="발음 듣기">🔊</button>
+        <button class="speak" title="${LL.t('speakTitle')}">🔊</button>
       </div>
       <div class="meaning"></div>
       <div class="sentence-box">
-        <div class="label">문장</div>
-        <div class="text sentence" title="클릭해서 펼치기"></div>
+        <div class="label">${LL.t('labelSentence')}</div>
+        <div class="text sentence" title="${LL.t('expandTitle')}"></div>
       </div>
       <div class="original-box">
-        <div class="label">원문</div>
-        <div class="text original" title="클릭해서 펼치기"></div>
+        <div class="label">${LL.t('labelOriginal')}</div>
+        <div class="text original" title="${LL.t('expandTitle')}"></div>
       </div>
-      <div class="actions"><button class="save">☆ 단어장에 저장</button></div>
+      <div class="actions"><button class="save">${LL.t('saveWord')}</button></div>
     </div>
   `;
 
@@ -181,21 +181,21 @@
       this.sentenceEl.classList.remove('expanded');
       this.originalEl.classList.remove('expanded');
       this.saveBtn.disabled = false;
-      this.saveBtn.textContent = '☆ 단어장에 저장';
+      this.saveBtn.textContent = LL.t('saveWord');
       this.lastRect = rect;
       this.card.hidden = false;
       this.reposition();
     }
 
     setMeaning(text) {
-      this.meaningEl.textContent = text ?? '뜻 불러오는 중…';
+      this.meaningEl.textContent = text ?? LL.t('meaningLoading');
       this.meaningEl.classList.toggle('loading', text == null);
       this.reposition();
     }
 
     markSaved() {
       this.saveBtn.disabled = true;
-      this.saveBtn.textContent = '★ 저장됨';
+      this.saveBtn.textContent = LL.t('saved');
     }
 
     hideCard() {

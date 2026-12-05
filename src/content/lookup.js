@@ -199,10 +199,10 @@
         const meaning = await this.engine.lookup(hit.word);
         if (this.current !== hit) return;
         hit.meaning = meaning;
-        this.ui.setMeaning(meaning ?? '(학습 언어와 모국어가 같습니다)');
+        this.ui.setMeaning(meaning ?? LL.t('sameLang'));
       } catch (e) {
         console.warn('[Lingo Lens] 뜻 조회 실패', e);
-        if (this.current === hit) this.ui.setMeaning('뜻을 가져오지 못했습니다');
+        if (this.current === hit) this.ui.setMeaning(LL.t('lookupFailed'));
       }
     }
 

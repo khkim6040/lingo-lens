@@ -23,6 +23,9 @@ npm test                                     # = node test/e2e.cjs
 ### 모듈 시스템: `globalThis.LL` 네임스페이스
 ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. content script들은 같은 isolated world를 공유하므로 **`manifest.json`의 `content_scripts[0].js` 순서가 곧 의존성 순서**다 (`settings → engine → ui → page-translator → lookup → main`). 파일을 추가하면 manifest에 올바른 위치로 넣어야 한다. `src/shared/settings.js`는 popup(`popup.html`의 `<script>`)에서도 같은 방식으로 쓴다.
 
+### UI 문구: `_locales`
+사용자에게 보이는 문구는 모두 `_locales/{ko,en}/messages.json`에 있고 `LL.t(key, ...subs)`(= `chrome.i18n.getMessage`)로 꺼낸다. popup HTML은 `data-i18n` 속성으로 채운다. 키를 추가하면 ko·en 둘 다 넣어야 한다(E2E가 키 일치를 검사). 기본 로케일은 `en`.
+
 ### 실행 흐름
 - `content/main.js` — 상태 머신 `idle → starting → active`. FAB 클릭·`Alt+Shift+T` keydown·popup 메시지(`LL_TOGGLE`, `LL_GET_STATUS`)가 모두 `toggle()`로 모인다. 상태 변경 시 `LL_STATUS`를 background로 보내 툴바 배지를 단다(`background.js`는 그것만 한다).
 - `start()`가 `Engine`을 만들고, 원문 언어 == 학습 언어면 **읽기 모드**(`PageTranslator` 없이 `WordLookup`만, `isTarget = LL.isReadableText`), 아니면 번역 모드(`isTarget = page.isTranslated`).
@@ -42,6 +45,7 @@ ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. c
 ## 테스트 구조
 
 - `test/e2e.cjs`가 익스텐션을 임시 폴더로 복사하고 manifest의 content script 맨 앞에 `test/mock-ai.js`를 끼워 넣은 뒤 실제 Chromium에 로드한다. 실제 Chrome AI 대신 mock만 쓰며, mock도 "미생성 언어쌍 + 활성화 없음 → NotAllowedError"를 재현한다.
+- UI 언어는 OS 설정을 따르므로, 테스트 사본은 `_locales/en`을 ko 문구로 덮어 한국어 UI로 고정한다(기대값이 한국어).
 - mock 번역은 사전(`KO_JA`, `JA_KO`) 기반이다. `test/site/*.html`에 문장을 추가하면 mock 사전에도 대응 항목을 넣어야 기대값이 맞는다(없으면 `[ja]원문` / `뜻:원문`).
 - 테스트 사이트는 `127.0.0.1` 로컬 서버(localhost는 secure context)로 제공된다.
 - Playwright의 `evaluate`/클릭은 ~5초간 일시적 활성화를 남기므로, "활성화 없는 popup 토글"은 `sendToggle()`이 5.5초 기다린 뒤 service worker에서 `setTimeout`으로 메시지를 보낸다.

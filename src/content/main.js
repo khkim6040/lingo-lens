@@ -41,11 +41,11 @@
   async function start() {
     if (state.status !== 'idle') return payload();
     if (!window.isSecureContext) {
-      ui.toast('HTTPS 페이지에서만 동작합니다 (Translator API는 보안 컨텍스트 전용).');
-      return payload({ error: 'HTTPS 페이지에서만 동작합니다.' });
+      ui.toast(LL.t('httpsOnlyDetail'));
+      return payload({ error: LL.t('httpsOnly') });
     }
     if (!LL.Engine.supported()) {
-      const msg = 'Chrome 내장 번역(Translator API)을 쓸 수 없습니다. 데스크톱 Chrome 138 이상이 필요합니다.';
+      const msg = LL.t('apiUnsupported');
       ui.toast(msg);
       return payload({ error: msg });
     }
@@ -56,7 +56,7 @@
     try {
       const source =
         sourceLang !== 'auto' ? sourceLang : (state.detected ??= await LL.detectPageLanguage());
-      if (!source) throw new Error('페이지 언어를 감지하지 못했습니다. 팝업에서 원문 언어를 직접 지정해 주세요.');
+      if (!source) throw new Error(LL.t('detectFailed'));
 
       await engine.init({
         source,
@@ -86,8 +86,8 @@
       state.lookup.enable();
       ui.toast(
         reading
-          ? `이미 ${LL.langLabel(target)} 페이지입니다. 번역 없이 단어 뜻 보기만 켭니다.`
-          : `${LL.langLabel(source)} → ${LL.langLabel(target)} 번역 중. 모르는 단어에 마우스를 올려 보세요.`,
+          ? LL.t('readingMode', LL.langLabel(target))
+          : LL.t('translating', LL.langLabel(source), LL.langLabel(target)),
       );
       return payload();
     } catch (e) {
@@ -151,7 +151,7 @@
     const langChanged = ['targetLang', 'nativeLang', 'sourceLang'].some((k) => k in changes);
     if (langChanged && state.status === 'active') {
       stop();
-      ui.toast('언어 설정이 바뀌어 번역을 껐습니다. 다시 켜 주세요.');
+      ui.toast(LL.t('langChangedOff'));
     } else {
       state.lookup?.updateSettings(next);
     }
