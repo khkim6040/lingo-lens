@@ -4,13 +4,22 @@
 번역은 Chrome 내장 Translator API가 기기 안에서 처리합니다. API 키도 비용도 필요 없고, 페이지 내용이 외부 서버로 나가지 않습니다.
 
 ### 적용 전
-<img width="1909" height="956" alt="image" src="https://github.com/user-attachments/assets/93eb4948-700d-49ab-9ff4-b06ce26ff736" />
+<img width="1729" height="960" alt="image" src="https://github.com/user-attachments/assets/3acd2707-240a-4524-9567-7310754949a5" />
+
 
 ### 적용 후
-<img width="1896" height="959" alt="image" src="https://github.com/user-attachments/assets/d41d4dde-746a-4531-af2b-244fab0e81a3" />
+<img width="1764" height="960" alt="image" src="https://github.com/user-attachments/assets/e58aa0a7-d45a-4389-b558-9eaab5d78b2c" />
+
 
 #### 호버 혹은 드래그 시 문장&단어 뜻풀이
-<img width="657" height="340" alt="image" src="https://github.com/user-attachments/assets/661cc928-ac13-4efb-8b45-537c3d8507c7" /> <img width="316" height="206" alt="image" src="https://github.com/user-attachments/assets/0f001410-c5c2-452a-a5b1-fe7517b61d8e" />
+<img width="1742" height="953" alt="image" src="https://github.com/user-attachments/assets/755d4694-1f73-428b-a92d-ff0018299989" />
+
+#### 옵션
+- 지원 언어: 한국어, 영어, 일본어, 중국어, 러시아어, 프랑스어, ...
+- 자동 번역 기능
+- 번역 버튼 숨기기
+<img width="396" height="561" alt="image" src="https://github.com/user-attachments/assets/962e4a4d-82ab-4664-841d-0a32c2a46f30" />
+
 
 
 ## 설치
