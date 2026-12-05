@@ -3,6 +3,15 @@
 웹페이지를 공부하는 언어로 번역해서 읽고, 모르는 단어에 마우스를 올리면 바로 뜻을 보여 주는 Chrome 익스텐션입니다.
 번역은 Chrome 내장 Translator API가 기기 안에서 처리합니다. API 키도 비용도 필요 없고, 페이지 내용이 외부 서버로 나가지 않습니다.
 
+<img width="1909" height="956" alt="image" src="https://github.com/user-attachments/assets/93eb4948-700d-49ab-9ff4-b06ce26ff736" />
+
+<img width="1896" height="959" alt="image" src="https://github.com/user-attachments/assets/d41d4dde-746a-4531-af2b-244fab0e81a3" />
+
+<img width="1257" height="680" alt="image" src="https://github.com/user-attachments/assets/661cc928-ac13-4efb-8b45-537c3d8507c7" />
+
+<img width="416" height="306" alt="image" src="https://github.com/user-attachments/assets/0f001410-c5c2-452a-a5b1-fe7517b61d8e" />
+
+
 ## 설치
 
 1. `chrome://extensions`에서 우측 상단의 개발자 모드를 켭니다.
