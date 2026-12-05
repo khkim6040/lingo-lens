@@ -9,7 +9,7 @@
 ### 적용 후
 <img width="1896" height="959" alt="image" src="https://github.com/user-attachments/assets/d41d4dde-746a-4531-af2b-244fab0e81a3" />
 
-#### 드래그 시 문장&단어 뜻풀이
+#### 호버 혹은 드래그 시 문장&단어 뜻풀이
 <img width="657" height="340" alt="image" src="https://github.com/user-attachments/assets/661cc928-ac13-4efb-8b45-537c3d8507c7" /> <img width="316" height="206" alt="image" src="https://github.com/user-attachments/assets/0f001410-c5c2-452a-a5b1-fe7517b61d8e" />
 
 
