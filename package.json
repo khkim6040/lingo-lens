@@ -1,6 +1,6 @@
 {
   "name": "lingo-lens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Chrome 내장 번역 API 기반 언어 학습 익스텐션",
   "scripts": {
