@@ -13,7 +13,7 @@ Helps users learn a language while browsing: it translates the current page into
 **storage**
 
 ```text
-Saves the user's settings (learning/native language, hover mode, auto-translate) in chrome.storage.sync and the user's wordbook of saved words in chrome.storage.local. Nothing is sent to a server.
+Saves the user's settings (learning/native language, hover mode, auto-translate, keyboard shortcut) in chrome.storage.sync and the user's wordbook of saved words in chrome.storage.local. Nothing is sent to a server.
 ```
 
 **activeTab**
