@@ -259,7 +259,16 @@
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(c.word);
       u.lang = this.lang;
-      const voice = speechSynthesis.getVoices().find((v) => LL.sameLang(v.lang, this.lang));
+      // ponytail: 이름 기반 휴리스틱(macOS 음성 이름 기준). 부족하면 popup에 음성 선택 설정을 추가한다.
+      // 고품질(Premium > Enhanced) 우선, 기계음(Eloquence)·원격 음성은 다른 음성이 없을 때만. 동점이면 앞선 음성.
+      const score = (v) =>
+        !v.localService || /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/.test(v.name) ? 0
+        : /premium|프리미엄/i.test(v.name) ? 3
+        : /enhanced|고품질/i.test(v.name) ? 2
+        : 1;
+      const voice = speechSynthesis.getVoices()
+        .filter((v) => LL.sameLang(v.lang, this.lang))
+        .reduce((best, v) => (!best || score(v) > score(best) ? v : best), null);
       if (voice) u.voice = voice;
       speechSynthesis.speak(u);
     }
