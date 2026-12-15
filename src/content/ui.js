@@ -37,6 +37,7 @@
     }
     .head { display: flex; align-items: center; gap: 8px; }
     .word { font-size: 18px; font-weight: 700; color: #fff; word-break: break-word; }
+    .reading { font-size: 13px; color: #9ca3af; word-break: break-word; }
     .speak {
       margin-left: auto; border: none; background: transparent; color: #9ca3af; cursor: pointer;
       font-size: 15px; padding: 2px 6px; border-radius: 6px;
@@ -67,6 +68,7 @@
     <div class="card" role="dialog" hidden>
       <div class="head">
         <span class="word"></span>
+        <span class="reading"></span>
         <button class="speak" title="${LL.t('speakTitle')}">🔊</button>
       </div>
       <div class="meaning"></div>
@@ -98,6 +100,7 @@
       this.toastEl = q('.toast');
       this.card = q('.card');
       this.wordEl = q('.word');
+      this.readingEl = q('.reading');
       this.meaningEl = q('.meaning');
       this.sentenceBox = q('.sentence-box');
       this.sentenceEl = q('.sentence');
@@ -177,6 +180,7 @@
 
     showCard({ word, sentence, wordIndex, original, rect }) {
       this.wordEl.textContent = word;
+      this.readingEl.textContent = '';
       this.setMeaning(null);
       this.renderSentence(sentence, word, wordIndex);
       this.sentenceBox.hidden = !sentence || sentence === word;
@@ -194,6 +198,12 @@
     setMeaning(text) {
       this.meaningEl.textContent = text ?? LL.t('meaningLoading');
       this.meaningEl.classList.toggle('loading', text == null);
+      this.reposition();
+    }
+
+    /** 한자 읽기(히라가나·병음). 단어 오른쪽에 붙는다 */
+    setReading(text) {
+      this.readingEl.textContent = text;
       this.reposition();
     }
 

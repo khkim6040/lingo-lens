@@ -116,6 +116,11 @@ const check = async (name, fn) => {
       null,
       { timeout: 3000 },
     );
+    await page.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.reading').textContent === 'てんき',
+      null,
+      { timeout: 10000 }, // 첫 요청은 사전 로드 포함
+    );
     assert.equal(await page.locator('lingo-lens-root .sentence mark').textContent(), '天気');
     assert.equal(await page.locator('lingo-lens-root .original').textContent(), '오늘은 날씨가 정말 좋습니다.');
     assert.equal(await page.evaluate(() => CSS.highlights.has('lingo-lens-hover')), true);
@@ -152,6 +157,21 @@ const check = async (name, fn) => {
     assert.equal(await page.locator('lingo-lens-root .word').textContent(), '公園');
     await page.mouse.move(950, 700, { steps: 3 });
     await card.waitFor({ state: 'hidden', timeout: 2000 });
+  });
+
+  await check('가나만 있는 단어는 읽기 없음, 중국어는 병음', async () => {
+    const pt = await centerOf(page, '#link', 'こちら');
+    await page.mouse.move(pt.x, pt.y, { steps: 4 });
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+    await page.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning').textContent === '이쪽',
+    );
+    assert.equal(await page.locator('lingo-lens-root .reading').textContent(), '');
+    await page.mouse.move(950, 700, { steps: 3 });
+    await card.waitFor({ state: 'hidden', timeout: 2000 });
+    assert.equal(await sw.evaluate(() => reading('学习', 'zh')), 'xué xí');
+    assert.equal(await sw.evaluate(() => reading('學習', 'zh-Hant')), 'xué xí');
+    assert.equal(await sw.evaluate(() => reading('食べた', 'ja')), 'たべた');
   });
 
   await check('드래그 선택 → 구절 뜻 카드', async () => {
