@@ -9,6 +9,8 @@
 
   const HIGHLIGHT = 'lingo-lens-hover';
   const HAS_LETTER = /\p{L}/u;
+  const HAS_HAN = /\p{sc=Han}/u;
+  const READING_LANGS = new Set(['ja', 'zh', 'zh-Hant']); // 글자만으로는 발음을 알 수 없는 언어
   const MAX_SELECTION = 80;
   const HIDE_GRACE_MS = 220;
 
@@ -195,6 +197,7 @@
         rect: hit.range.getBoundingClientRect(),
       });
 
+      this.showReading(hit);
       try {
         const meaning = await this.engine.lookup(hit.word);
         if (this.current !== hit) return;
@@ -203,6 +206,19 @@
       } catch (e) {
         console.warn('[Lingo Lens] 뜻 조회 실패', e);
         if (this.current === hit) this.ui.setMeaning(LL.t('lookupFailed'));
+      }
+    }
+
+    /** 한자가 든 일본어·중국어 단어면 background에 읽기를 물어 카드에 붙인다. 부가 정보라 실패하면 생략한다. */
+    async showReading(hit) {
+      if (!READING_LANGS.has(this.lang) || !HAS_HAN.test(hit.word)) return;
+      try {
+        const reading = await chrome.runtime.sendMessage({ type: 'LL_READING', word: hit.word, lang: this.lang });
+        if (this.current !== hit || !reading) return;
+        hit.reading = reading;
+        this.ui.setReading(reading);
+      } catch (e) {
+        console.warn('[Lingo Lens] 읽기 조회 실패', e);
       }
     }
 
