@@ -40,8 +40,9 @@ async function hoverAndWait(page, selector, needle) {
   await page.mouse.move(pt.x, pt.y, { steps: 4 });
   await page.locator('lingo-lens-root .card').waitFor({ state: 'visible' });
   await page.waitForFunction(() => {
-    const m = document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning');
-    return !m.classList.contains('loading');
+    const root = document.querySelector('lingo-lens-root').shadowRoot;
+    // 데모에서 올려 보는 단어는 모두 한자가 있어 읽기가 붙는다(첫 요청은 사전 로드 때문에 뜻보다 늦다)
+    return !root.querySelector('.meaning').classList.contains('loading') && root.querySelector('.reading').textContent;
   });
 }
 
