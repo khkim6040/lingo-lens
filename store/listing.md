@@ -20,6 +20,7 @@
 ■ 주요 기능
 • 페이지 번역: 페이지를 학습 언어로 번역합니다. 링크와 레이아웃은 그대로 유지됩니다.
 • 단어 카드: 단어에 마우스를 올리면 뜻, 문장, 원문을 보여 줍니다. 드래그하면 구절 뜻도 볼 수 있습니다.
+• 한자 읽기: 일본어는 히라가나, 중국어는 병음을 단어 옆에 보여 줍니다.
 • 읽기 모드: 이미 학습 언어로 쓰인 페이지(예: 일본어 뉴스)에서는 번역 없이 뜻 보기만 켭니다.
 • 자동 번역: 설정에서 켜면 페이지를 열 때 바로 번역합니다.
 • 발음 듣기: 카드의 🔊 버튼으로 발음을 들을 수 있습니다.
@@ -48,6 +49,7 @@ The news and blogs you already read become your study material. Hover over a tra
 ■ Features
 • Page translation: Translates the page into your learning language. Links and layout stay as they are.
 • Word cards: Hover over a word to see its meaning, sentence, and original text. Select a phrase to look it up.
+• Readings: Shows hiragana for Japanese words and pinyin for Chinese words next to the word.
 • Reading mode: On pages already in your learning language (say, Japanese news), it skips translation and just turns on word lookup.
 • Auto-translate: Turn it on in settings and pages are translated as soon as you open them.
 • Pronunciation: Press 🔊 on a card to hear the word.

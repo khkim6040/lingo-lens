@@ -42,6 +42,7 @@
 | 자동 번역 | 팝업 설정의 "페이지를 열면 자동 번역". 켜면 `訳` 버튼은 숨겨지고, 처음 쓰는 사이트에서는 페이지를 처음 클릭하거나 키를 누를 때 시작합니다 |
 | 단어 뜻 | 번역된 단어에 마우스 올리기 (설정에서 Alt를 누른 채 올릴 때만 뜨도록 바꿀 수 있음) |
 | 구절 뜻 | 80자 이하로 드래그해서 선택 |
+| 한자 읽기 | 학습 언어가 일본어·중국어면 카드의 단어 오른쪽에 히라가나·병음 표시 (단어장·CSV에도 저장) |
 | 발음 | 카드의 🔊 (Web Speech API) |
 | 단어장 | 카드의 ☆로 저장, 팝업에서 확인·삭제·CSV 내보내기(Anki 가져오기용) |
 
@@ -63,6 +64,7 @@ src/
   content/main.js            상태 머신(idle/starting/active), 단축키, 팝업 메시지 처리
   content/content.css        ::highlight() 스타일
   popup/                     설정·단어장
-  background.js              탭별 ON 배지
+  background.js              탭별 ON 배지, 한자 읽기(히라가나·병음) 변환
+  vendor/                    kuromoji(일본어 형태소 분석기+사전), pinyin-pro(병음). 원본 그대로 복사
 test/                        Playwright E2E (Translator API만 mock, 실제 Chromium에 익스텐션 로드)
 ```
