@@ -134,6 +134,10 @@ input[type='number'],
 .wb-top strong {
   font-size: 14px;
 }
+.wb-reading {
+  color: #9ca3af;
+  font-size: 12px;
+}
 .wb-meaning {
   color: #4b5563;
   flex: 1;
