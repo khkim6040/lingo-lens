@@ -242,6 +242,7 @@
       if (!c) return;
       await LL.addWord({
         word: c.word,
+        reading: c.reading ?? '',
         meaning: c.meaning ?? '',
         lang: this.lang,
         sentence: c.sentence ?? '',

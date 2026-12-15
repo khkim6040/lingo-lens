@@ -139,6 +139,7 @@ const check = async (name, fn) => {
     const { wordbook } = await sw.evaluate(() => chrome.storage.local.get('wordbook'));
     assert.equal(wordbook.length, 1);
     assert.equal(wordbook[0].word, '天気');
+    assert.equal(wordbook[0].reading, 'てんき');
     assert.equal(wordbook[0].meaning, '날씨');
     assert.equal(wordbook[0].sentence, '今日は天気が本当に良いです。');
     assert.equal(wordbook[0].original, '오늘은 날씨가 정말 좋습니다.');
@@ -299,6 +300,7 @@ const check = async (name, fn) => {
     await popup.waitForSelector('#wordbook li');
     const words = await popup.$$eval('#wordbook li strong', (els) => els.map((e) => e.textContent));
     assert.deepEqual(words, ['窓', '天気']);
+    assert.deepEqual(await popup.$$eval('#wordbook .wb-reading', (els) => els.map((e) => e.textContent)), ['まど', 'てんき']);
     assert.equal(await popup.textContent('#wbCount'), '(2)');
     assert.equal(await popup.inputValue('#targetLang'), 'ja');
   });

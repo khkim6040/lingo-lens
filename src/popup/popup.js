@@ -165,7 +165,9 @@ function renderWordbook(list) {
       const del = el('button', 'wb-del', '×');
       del.title = LL.t('deleteWord');
       del.addEventListener('click', () => LL.removeWord(w.id));
-      top.append(el('strong', '', w.word), el('span', 'wb-meaning', w.meaning || ''), del);
+      top.append(el('strong', '', w.word));
+      if (w.reading) top.append(el('span', 'wb-reading', w.reading));
+      top.append(el('span', 'wb-meaning', w.meaning || ''), del);
       li.append(top);
       if (w.sentence) li.append(el('div', 'wb-sentence', w.sentence));
       if (w.url) {
@@ -191,9 +193,10 @@ function safeHost(url) {
 /** Anki 등에서 가져오기 좋은 CSV (UTF-8 BOM 포함 → 엑셀에서도 한글/일본어 안 깨짐) */
 async function exportCsv() {
   const list = await LL.getWordbook();
-  const header = ['word', 'meaning', 'sentence', 'original', 'lang', 'url', 'savedAt'];
+  const header = ['word', 'reading', 'meaning', 'sentence', 'original', 'lang', 'url', 'savedAt'];
   const rows = list.map((w) => [
     w.word,
+    w.reading,
     w.meaning,
     w.sentence,
     w.original,
