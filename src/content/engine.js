@@ -49,7 +49,7 @@
         }
       } catch (e) {
         if (e?.name === 'NotAllowedError') throw new NeedUserGesture();
-        console.warn('[Lingo Lens] 언어 감지 실패, <html lang>으로 대체합니다.', e);
+        console.warn(`[Lingo Lens] 언어 감지 실패, <html lang>으로 대체합니다. ${e?.name}: ${e?.message}`);
       } finally {
         detector?.destroy?.();
       }
