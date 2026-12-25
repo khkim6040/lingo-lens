@@ -44,6 +44,8 @@
       this.moveTimer = 0;
       this.hideTimer = 0;
       this.updateSettings(settings);
+      // Chrome은 첫 getVoices()에 빈 배열을 주고 비동기로 채운다. 미리 불러 둬야 첫 발음부터 speak()가 음성을 고른다.
+      self.speechSynthesis?.getVoices();
 
       this.onMove = this.onMove.bind(this);
       this.onMouseUp = this.onMouseUp.bind(this);
