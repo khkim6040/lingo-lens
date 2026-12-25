@@ -35,7 +35,8 @@
   function setStatus(status) {
     state.status = status;
     ui.setFabState(status);
-    chrome.runtime.sendMessage({ type: 'LL_STATUS', status }).catch(() => {});
+    // 익스텐션이 새로고침·업데이트되면 열려 있던 탭의 옛 content script에서는 chrome.runtime이 사라진다
+    chrome.runtime?.sendMessage({ type: 'LL_STATUS', status }).catch(() => {});
   }
 
   /** quiet: 자동 번역용. 토스트 없이 시도하고, 사용자 활성화가 필요하면 다음 클릭/키 입력 때 다시 시작한다. */
