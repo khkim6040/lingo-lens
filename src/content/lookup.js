@@ -144,12 +144,18 @@
       // 글자 오른쪽 절반에 마우스가 있으면 caret이 다음 글자 앞에 잡히므로 offset-1도 확인
       for (const i of [caret.offset, caret.offset - 1]) {
         if (i < 0 || i >= text.length) continue;
-        const seg = segments.containing(i);
-        if (!seg?.isWordLike || !HAS_LETTER.test(seg.segment)) continue;
+        if (!segments.containing(i)?.isWordLike) continue;
+        const segmentAt = (at) => {
+          const { index, segment } = segments.containing(at);
+          return { start: index, end: index + segment.length };
+        };
+        // Intl.Segmenter는 4時를 '4|時'로 나눈다. 따로 떼면 時가 とき로 읽히므로 숫자와 단위를 묶는다
+        const { start, end } = LL.sameLang(this.lang, 'ja') ? LL.jaNumbers.wordAt(text, i, segmentAt) : segmentAt(i);
+        if (!HAS_LETTER.test(text.slice(start, end))) continue;
         const range = document.createRange();
-        range.setStart(node, seg.index);
-        range.setEnd(node, seg.index + seg.segment.length);
-        if (rangeContains(range, x, y)) return { node, range, word: seg.segment, start: seg.index };
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        if (rangeContains(range, x, y)) return { node, range, word: text.slice(start, end), start };
       }
       return null;
     }
@@ -230,11 +236,14 @@
       });
     }
 
-    /** 한자가 든 일본어·중국어 단어면 background에 읽기를 묻는다. 부가 정보라 실패하면 빈 문자열 */
-    async readingOf(word) {
+    /**
+     * 한자가 든 일본어·중국어 단어면 background에 읽기를 묻는다. 부가 정보라 실패하면 빈 문자열.
+     * context: 단어가 든 문장과 자리 {text, at}. 一日(いちにち/ついたち)처럼 문맥에 따라 갈리는 읽기에 쓴다
+     */
+    async readingOf(word, context) {
       if (!READING_LANGS.has(this.lang) || !HAS_HAN.test(word)) return '';
       try {
-        return (await chrome.runtime.sendMessage({ type: 'LL_READING', word, lang: this.lang })) || '';
+        return (await chrome.runtime.sendMessage({ type: 'LL_READING', word, lang: this.lang, ...context })) || '';
       } catch (e) {
         console.warn('[Lingo Lens] 읽기 조회 실패', e);
         return '';
@@ -242,7 +251,7 @@
     }
 
     async showReading(hit) {
-      const reading = await this.readingOf(hit.word);
+      const reading = await this.readingOf(hit.word, hit.wordRange && { text: hit.sentence, at: hit.wordRange.start });
       if (this.current !== hit || !reading) return;
       hit.reading = reading;
       this.ui.setReading(reading);
