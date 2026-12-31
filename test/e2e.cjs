@@ -315,6 +315,28 @@ const check = async (name, fn) => {
     await closeCard();
   });
 
+  await check('숫자와 단위는 한 단어로 묶어 바뀐 소리로 읽음 (4|時 → 4時 よじ, 二人 → ふたり)', async () => {
+    await page.evaluate(() => {
+      const p = Object.assign(document.createElement('p'), { id: 'num', textContent: '친구 둘이서 4시에 만났습니다.' });
+      document.querySelector('#p1').before(p);
+    });
+    await page.waitForFunction(() => document.querySelector('#num').textContent === '友達と二人で4時に会いました。', null, { timeout: 5000 });
+    await hoverPageWord('#num', '時');
+    await originalMarks('4시에');
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '4時');
+    await page.waitForFunction(() => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.reading').textContent === 'よじ');
+    for (const [word, reading, mark] of [['二人', 'ふたり', '*둘이서'], ['4時', 'よじ', '*4시에']]) {
+      await hoverCardWord(word);
+      await originalMarks(mark);
+      assert.equal((await tipText()).reading, reading);
+    }
+    await page.screenshot({ path: `${OUT}/card-number.png` });
+    await hoverKanji(0);
+    assert.equal((await tipText()).reading, 'じ');
+    await closeCard();
+    await page.evaluate(() => document.querySelector('#num').remove());
+  });
+
   await check('화면 오른쪽 끝에서도 카드와 풀이가 잘리지 않음', async () => {
     await page.evaluate(() => (document.querySelector('#p5').style.marginLeft = '520px'));
     await hoverPageWord('#p5', '桜');
@@ -358,7 +380,7 @@ const check = async (name, fn) => {
     // 문장째 나누면 활용형이 붙어 있고 읽기가 문맥을 따른다
     const split = (text) => sw.evaluate(async (t) => (await units(t)).map((u) => `${t.slice(u.start, u.end)}:${u.reading}`), text);
     assert.equal((await sw.evaluate(() => kanji({ word: '银行', at: 1, lang: 'zh' }))).reading, 'háng');
-    assert.deepEqual(await split('4月に歩いていました。'), ['4月:4がつ', 'に:に', '歩いて:あるいて', 'いました:いました']);
+    assert.deepEqual(await split('4月に歩いていました。'), ['4月:しがつ', 'に:に', '歩いて:あるいて', 'いました:いました']);
   });
 
   await check('드래그 선택 → 구절 뜻 카드', async () => {

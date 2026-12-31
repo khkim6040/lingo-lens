@@ -11,7 +11,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 // content script가 아니라 여기서 돌린다: 페이지마다 라이브러리를 주입하지 않고, 사전(17MB)도 탭 수와 무관하게 한 번만 올라간다.
 // MV3 service worker는 설치 이후의 지연 importScripts를 허용하지 않으므로 최상위에서 불러온다(사전 파일은 첫 요청 때 로드).
 self.window ??= self; // kuromoji 번들의 timers shim이 window를 참조한다
-importScripts('vendor/kuromoji/kuromoji.js', 'vendor/pinyin-pro/index.js');
+importScripts('vendor/kuromoji/kuromoji.js', 'vendor/pinyin-pro/index.js', 'shared/ja-numbers.js');
 
 let tokenizer; // Promise<Tokenizer>. worker가 유휴 종료되면 다음 요청 때 다시 로드된다
 const loadTokenizer = () =>
@@ -27,12 +27,63 @@ const loadTokenizer = () =>
 
 const toHiragana = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
-async function reading(word, lang) {
-  if (lang === 'ja') {
-    const tokens = (await loadTokenizer()).tokenize(word);
-    return toHiragana(tokens.map((t) => t.reading ?? t.surface_form).join(''));
+/** 단어의 읽기. 일본어는 단어가 든 문장(text)과 그 안의 자리(at)를 주면 카드 안 문장과 같은 읽기가 나온다 */
+async function reading(word, lang, { text = '', at = 0 } = {}) {
+  if (lang !== 'ja') return pinyinPro.pinyin(word, { nonZh: 'consecutive' });
+  const end = at + word.length;
+  const inside = text && (await units(text)).filter((u) => u.start < end && u.end > at);
+  const fits = inside.length && inside[0].start === at && inside.at(-1).end === end;
+  if (fits && inside.every((u, i) => !i || u.start === inside[i - 1].end)) return inside.map((u) => u.reading).join('');
+  return tokensOf(await loadTokenizer(), word).map((t) => t.read).join('');
+}
+
+// ── 사전의 읽기 고치기 ─────────────────────────────────────────────────
+// 日本은 사전에 にっぽん으로 있다. 둘 다 맞지만 日本語·日本酒처럼 흔한 쪽으로 맞춘다. 何時는 いつ, 何分은 なにぶん으로 있다
+const READINGS = { 日本: 'にほん', 日本人: 'にほんじん', 東日本: 'ひがしにほん', 何時: 'なんじ', 何分: 'なんぷん' };
+const MINUTES = /^(前|後|間|以|ほど|くらい|ぐらい|ごろ|頃|過ぎ|すぎ|おき)/; // 十分後는 じゅっぷんご, 十分です는 じゅうぶんです
+
+/**
+ * 형태소에 고친 읽기(read)를 붙인다. 사전은 一/イチ + 人/ニン처럼 숫자와 단위를 나눠 읽으므로,
+ * 숫자는 한 형태소로 합치고 단위와 함께 다시 읽는다(shared/ja-numbers.js). 숫자를 못 읽으면 사전 그대로 둔다.
+ */
+function tokensOf(tokenizer, text) {
+  const isNumber = (t) => t?.pos_detail_1 === '数' && !/[,，]/.test(t.surface_form);
+  const isComma = (t, next) => /^[,，]$/.test(t?.surface_form) && /^[0-9０-９]{3}$/.test(next?.surface_form); // 1,000
+  const tokens = tokenizer.tokenize(text);
+  const out = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    const next = tokens[i + 1]?.surface_form ?? '';
+    const prev = out.at(-1)?.surface_form ?? '';
+    const read = READINGS[t.surface_form] ?? toHiragana(t.reading ?? t.surface_form);
+    if (!isNumber(t) || (/^[.．]$/.test(prev) && isNumber(out.at(-2)))) { // 3.5倍의 5는 숫자의 시작이 아니다
+      const allDay = t.surface_form === '中' && /^[日晩]$/.test(prev) && /^[一1１]$/.test(out.at(-2)?.surface_form);
+      const tenMinutes = t.surface_form === '十分' && /^[前後]/.test(next);
+      out.push({ ...t, read: allDay ? 'じゅう' : tenMinutes ? 'じゅっぷん' : read });
+      continue;
+    }
+    let end = i + 1;
+    while (isNumber(tokens[end]) || (isComma(tokens[end], tokens[end + 1]) && ++end)) end++;
+    const number = tokens.slice(i, end).map((n) => n.surface_form).join('');
+    const counter = tokens[end];
+    const context = { afterMonth: /[^かカヶヵ]月$|^月$/.test(prev), inRange: isNumber(out.at(-2)) && /^[、・〜～~-]$/.test(prev) };
+    const enough = number === '十' && counter?.surface_form === '分' && prev !== '時' && !MINUTES.test(tokens[end + 1]?.surface_form ?? '');
+    const both = enough ? ['じゅう', 'ぶん'] : counter && LL.jaNumbers.read(number, counter.surface_form, context);
+    const alone = !both && !/[0-9０-９]/.test(number) && LL.jaNumbers.read(number);
+    if (both) {
+      out.push({ ...t, surface_form: number, read: both[0] }, { ...counter, pos_detail_1: '接尾', read: both[1] });
+      i = end;
+    } else if (alone) {
+      out.push({ ...t, surface_form: number, read: alone[0] });
+      i = end - 1;
+    } else if (number.includes('数')) {
+      out.push({ ...t, read }); // 十|数人
+    } else {
+      for (; i < end; i++) out.push({ ...tokens[i], read: toHiragana(tokens[i].reading ?? tokens[i].surface_form) });
+      i--;
+    }
   }
-  return pinyinPro.pinyin(word, { nonZh: 'consecutive' });
+  return out;
 }
 
 // ── 일본어 문장 → 뜻을 볼 단위 (카드 안 문장용) ───────────────────────────
@@ -43,7 +94,7 @@ const isPredicate = (t) => t.pos === '動詞' || t.pos === '形容詞' || t.pos 
 /** 앞 단위에 붙여서 한 단어로 볼 형태소인지. last: 앞 단위의 마지막 형태소 */
 function joinsPrevious(t, last) {
   if (last.pos === '接頭詞') return true; // ご+確認
-  if (last.pos_detail_1 === '数' && (t.pos_detail_1 === '数' || t.pos_detail_1 === '接尾' || t.surface_form === '月')) return true; // 2026+年
+  if (last.pos_detail_1 === '数' && (t.pos_detail_1 === '数' || t.pos_detail_1 === '接尾')) return true; // 2026+年
   if (t.pos === '名詞' && t.pos_detail_1 === '接尾') return last.pos === '名詞' && t.surface_form !== '沿い'; // 子供+たち
   if (t.pos === '助動詞') return isPredicate(last) || (t.surface_form === 'な' && last.pos_detail_1 === '形容動詞語幹'); // 美しい+です, きれい+な
   if (t.pos === '助詞') return isPredicate(last) && /^(て|で|ば|ちゃ|じゃ|たり|だり)$/.test(t.surface_form); // 歩い+て, 読ん+だり
@@ -68,17 +119,16 @@ async function units(text) {
   const out = [];
   let last = null;
   let at = 0;
-  for (const t of tokenizer.tokenize(text)) {
+  for (const t of tokensOf(tokenizer, text)) {
     const start = at;
     at += t.surface_form.length;
     if (t.pos === '記号' || !/[\p{L}\p{N}]/u.test(t.surface_form)) {
       last = null;
       continue;
     }
-    const month = t.surface_form === '月' && last?.pos_detail_1 === '数'; // 사전은 4月을 '4'+'つき'로 읽는다
-    const read = month ? 'がつ' : toHiragana(t.reading ?? t.surface_form);
+    const { read } = t;
     // 글자별 읽기. 나눌 수 없으면 비워 둔다
-    const parts = /\p{sc=Han}/u.test(t.surface_form) && t.reading ? splitReading(t.surface_form, read, table) : null;
+    const parts = /\p{sc=Han}/u.test(t.surface_form) ? splitReading(t.surface_form, read, table) : null;
     const chars = parts ?? [...t.surface_form].map(() => '');
     if (last && joinsPrevious(t, last)) {
       const u = out.at(-1);
@@ -168,7 +218,7 @@ async function kanji({ word, at, lang }) {
 }
 
 const HANDLERS = {
-  LL_READING: { run: (msg) => reading(msg.word, msg.lang), empty: '' },
+  LL_READING: { run: (msg) => reading(msg.word, msg.lang, msg), empty: '' },
   LL_UNITS: { run: (msg) => units(msg.text), empty: null },
   LL_KANJI: { run: kanji, empty: null },
 };

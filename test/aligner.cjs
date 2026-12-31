@@ -29,7 +29,7 @@ function loadLL() {
     navigator: { platform: '' },
     chrome: { i18n: { getUILanguage: () => 'ko', getMessage: (k) => k } },
   });
-  for (const f of ['shared/settings.js', 'content/aligner.js']) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ['shared/settings.js', 'shared/ja-numbers.js', 'content/aligner.js']) vm.runInContext(read(f), ctx, { filename: f });
   return ctx.LL;
 }
 
@@ -193,6 +193,83 @@ const splitWords = (text, lang) =>
       今日: '|', 大人: '|', 眼鏡: '|', 今年: '|',
     };
     for (const [word, parts] of Object.entries(expected)) assert.equal(await split(word), parts, word);
+  });
+
+  await check('숫자가 붙은 단어와 日本의 읽기: 카드 안 문장(LL_UNITS)과 제목(LL_READING)이 같음', async () => {
+    const expected = {
+      // 사람 수
+      一人: 'ひとり', 二人: 'ふたり', 三人: 'さんにん', 四人: 'よにん', '1人': 'ひとり', '4人': 'よにん', '14人': 'じゅうよにん', 何人: 'なんにん',
+      '10万人': 'じゅうまんにん', 数十人: 'すうじゅうにん', 四人前: 'よにんまえ',
+      // 시각과 시간
+      四時: 'よじ', 七時: 'しちじ', 九時: 'くじ', '4時': 'よじ', '１４時': 'じゅうよじ', '19時': 'じゅうくじ', '0時': 'れいじ', 何時: 'なんじ', '4時間': 'よじかん',
+      一分: 'いっぷん', 三分: 'さんぷん', '4分': 'よんぷん', '6分': 'ろっぷん', '8分': 'はっぷん', '10分': 'じゅっぷん', '10分間': 'じゅっぷんかん', 何分: 'なんぷん',
+      // 날짜
+      一日: 'いちにち', 二日: 'ふつか', 三日: 'みっか', 四日: 'よっか', 五日: 'いつか', 六日: 'むいか', 七日: 'なのか', 八日: 'ようか', 九日: 'ここのか', 十日: 'とおか',
+      十四日: 'じゅうよっか', 二十日: 'はつか', 二十四日: 'にじゅうよっか', '3日': 'みっか', '14日': 'じゅうよっか', '20日': 'はつか', '31日': 'さんじゅういちにち',
+      '3日間': 'みっかかん', 二日目: 'ふつかめ', 一日中: 'いちにちじゅう', 数日: 'すうじつ', '4月': 'しがつ', '7月': 'しちがつ', '9月': 'くがつ',
+      四年: 'よねん', '2024年': 'にせんにじゅうよねん', 二〇二四年: 'にせんにじゅうよねん', 四年生: 'よねんせい',
+      // 소리가 바뀌는 단위
+      一本: 'いっぽん', 三本: 'さんぼん', '6本': 'ろっぽん', 十本: 'じゅっぽん', 何本: 'なんぼん', 三匹: 'さんびき', 一杯: 'いっぱい', 三杯: 'さんばい',
+      一回: 'いっかい', '10回': 'じゅっかい', 六個: 'ろっこ', 三階: 'さんがい', 八歳: 'はっさい', 二十歳: 'はたち', 十冊: 'じゅっさつ', '1ヶ月': 'いっかげつ', 二泊: 'にはく', 三泊: 'さんぱく',
+      三百円: 'さんびゃくえん', '1,000円': 'せんえん', '3800円': 'さんぜんはっぴゃくえん', 一晩中: 'ひとばんじゅう', 第4回: 'だいよんかい', '21世紀': 'にじゅういっせいき',
+      // 원래 맞던 단어
+      一人暮らし: 'ひとりぐらし', 二日酔い: 'ふつかよい', 一番: 'いちばん', 八百屋: 'やおや', 四月: 'しがつ', 五枚: 'ごまい', 四台: 'よんだい', 十分: 'じゅうぶん',
+      // 日本
+      日本: 'にほん', 日本人: 'にほんじん', 日本語: 'にほんご', 日本酒: 'にほんしゅ', 日本銀行: 'にっぽんぎんこう',
+    };
+    for (const [word, want] of Object.entries(expected)) {
+      const units = await send({ type: 'LL_UNITS', text: word });
+      assert.equal(units.map((u) => u.reading).join(' '), want, word);
+      assert.equal(await send({ type: 'LL_READING', word, lang: 'ja' }), want, `${word} (제목)`);
+    }
+    return `${Object.keys(expected).length}단어`;
+  });
+
+  await check('문맥에 따라 갈리는 숫자 읽기, 읽을 수 없는 숫자는 그대로', async () => {
+    const inText = async (text, word) => {
+      const reading = await send({ type: 'LL_READING', word, lang: 'ja', text, at: text.lastIndexOf(word) });
+      const unit = (await send({ type: 'LL_UNITS', text })).find((u) => text.slice(u.start, u.end) === word && u.start === text.lastIndexOf(word));
+      assert.equal(unit?.reading, reading, `${text}: ${word}`);
+      return reading;
+    };
+    assert.equal(await inText('一月一日に会う', '一日'), 'ついたち');
+    assert.equal(await inText('1月1日に会う', '1日'), 'ついたち');
+    assert.equal(await inText('1日に3回飲む', '1日'), 'いちにち');
+    assert.equal(await inText('九時十分に出る', '十分'), 'じゅっぷん');
+    assert.equal(await inText('十分楽しめる', '十分'), 'じゅうぶん');
+    assert.equal(await inText('二三日待つ', '二三日'), 'にさんにち'); // 23일이 아니다
+    assert.equal(await inText('1、2人で行く', '2人'), 'ににん');
+    assert.equal(await inText('3.5倍になる', '5倍'), '5ばい');
+  });
+
+  await check('한자별 읽기: 숫자 단어도 나눌 수 있으면 나눔', async () => {
+    const chars = async (word) => (await send({ type: 'LL_UNITS', text: word })).flatMap((u) => [...u.chars]).join('|');
+    for (const [word, parts] of Object.entries({ 四人: 'よ|にん', 三日: 'みっ|か', '4時': '|じ', '10分': '||ぷん', 二十日: '||か', 二十歳: '||' })) {
+      assert.equal(await chars(word), parts, word);
+    }
+  });
+
+  await check('페이지 단어: 숫자와 단위를 한 단어로 묶고, 단위가 아닌 말은 그대로', () => {
+    const seg = new Intl.Segmenter('ja', { granularity: 'word' });
+    const words = (text) => {
+      const segments = seg.segment(text);
+      const segmentAt = (i) => ({ start: segments.containing(i).index, end: segments.containing(i).index + segments.containing(i).segment.length });
+      const out = [];
+      for (let i = 0; i < text.length; ) {
+        const { start, end } = LL.jaNumbers.wordAt(text, i, segmentAt);
+        assert.ok(start <= i && i < end, `${text} ${i}`);
+        out.push(text.slice(start, end));
+        i = end;
+      }
+      return out.join('|');
+    };
+    assert.equal(words('午前9時30分に'), '午前|9時|30分|に');
+    assert.equal(words('四時に'), '四時|に');
+    assert.equal(words('3日後'), '3日|後');
+    assert.equal(words('1,000円'), '1,000円');
+    assert.equal(words('5分野で'), '5|分野|で');
+    assert.equal(words('一人暮らし'), '一人暮らし');
+    assert.equal(words('3.5倍'), '3.5|倍');
   });
 
   await check('한자 풀이: 음독·훈독·훈음, 신자체도 훈음이 나옴', async () => {

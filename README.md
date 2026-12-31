@@ -54,6 +54,7 @@
   첫 실행 때는 언어팩을 내려받는 동안 버튼에 진행률(%)이 표시됩니다.
 - 원문이 여러 문장이면 카드에는 해당하는 문장만 보입니다. "원문"을 누르면 전체가 펼쳐집니다.
 - 한자의 뜻은 모국어가 한국어면 훈음(붉을 홍)으로, 아니면 Chrome 번역 결과로 보입니다. 음이 여럿이면 두 개까지 나옵니다(金 → 쇠 금, 성 김). 今日(きょう)처럼 글자로 나눌 수 없는 읽기는 나누지 않고 음독·훈독만 보여 줍니다.
+- 4時, 3日처럼 숫자가 붙은 일본어는 한 단어로 묶어 よじ, みっか로 읽습니다.
 - Chrome 번역 API는 어느 단어가 원문의 어디서 왔는지 알려 주지 않습니다. 그래서 단어의 뜻과 원문 어절의 번역을 맞춰 보고 추정합니다. 어순이 같은 한국어↔일본어에서는 이웃 단어의 짝도 단서로 씁니다.
 
 ## 구조
@@ -63,6 +64,7 @@ manifest.json
 _locales/                    UI 문구 (ko, en)
 src/
   shared/settings.js         설정(storage.sync)·단어장(storage.local), content script와 popup 공용
+  shared/ja-numbers.js       숫자가 붙은 일본어 단어(一人, 4時, 10分)를 한 단어로 묶고 바뀐 소리로 읽기
   content/engine.js          Translator/LanguageDetector 래퍼 (forward: 원문→학습어, backward: 학습어→모국어)
   content/aligner.js         번역문의 단어 ↔ 원문 어절 짝 찾기
   content/page-translator.js 텍스트 노드 단위 번역, 지연 번역(IntersectionObserver), SPA 대응(MutationObserver), 원문 복원

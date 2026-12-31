@@ -27,6 +27,7 @@
       "matches": ["<all_urls>"],
       "js": [
         "src/shared/settings.js",
+        "src/shared/ja-numbers.js",
         "src/content/engine.js",
         "src/content/aligner.js",
         "src/content/ui.js",
