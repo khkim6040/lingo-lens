@@ -32,6 +32,7 @@ const check = async (name, fn) => {
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent('serviceworker');
   const extId = sw.url().split('/')[2];
+  await sw.evaluate(() => chrome.storage.sync.set({ nativeLang: 'ko' })); // 기본값은 브라우저 UI 언어라 실행 환경마다 다르다
   const errors = [];
 
   const page = await ctx.newPage();
@@ -42,7 +43,6 @@ const check = async (name, fn) => {
   const card = page.locator('lingo-lens-root .card');
   const toast = page.locator('lingo-lens-root .toast');
   await fab.waitFor();
-  page.on('console', (m) => console.log('CONSOLE', m.type(), m.text())); // TEMP
 
   // Playwright의 evaluate/locator 호출은 userGesture로 실행돼 프레임에 '일시적 활성화'(약 5초)를 남긴다.
   // 실제 팝업→탭 메시지처럼 활성화가 없는 상태를 만들려면 그 시간이 지나길 기다린다.
@@ -261,6 +261,59 @@ const check = async (name, fn) => {
     await closeCard();
   });
 
+  // ── 제목 단어의 한자 한 글자 ─────────────────────────
+  const kanji = (i) => page.locator('lingo-lens-root .word .k').nth(i);
+  const hoverKanji = async (i) => {
+    const box = await kanji(i).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+    await page.waitForFunction(
+      (n) => {
+        const root = document.querySelector('lingo-lens-root').shadowRoot;
+        return root.querySelector('.k.on')?.dataset.i === String(n) && root.querySelector('.tip-detail').textContent;
+      },
+      i,
+      { timeout: 5000 },
+    );
+  };
+  const tipText = async () => ({
+    reading: await page.locator('lingo-lens-root .tip-reading').textContent(),
+    meaning: await page.locator('lingo-lens-root .tip-meaning').textContent(),
+    detail: await page.locator('lingo-lens-root .tip-detail').textContent(),
+  });
+
+  await check('제목 단어의 한자 하나씩 호버 → 그 글자의 뜻과 읽는 법 (紅葉 → 紅, 葉)', async () => {
+    await hoverPageWord('#p5', '紅葉');
+    await originalMarks('단풍이');
+    await hoverKanji(0);
+    assert.deepEqual(await tipText(), { reading: 'こう', meaning: '붉을 홍', detail: '음독 コウ·ク  훈독 べに·くれない·あか(い)' });
+    await page.screenshot({ path: `${OUT}/card-kanji-1.png` });
+    await hoverKanji(1);
+    assert.deepEqual(await tipText(), { reading: 'よう', meaning: '잎·세대·성씨 엽', detail: '음독 ヨウ  훈독 は' });
+    await page.screenshot({ path: `${OUT}/card-kanji-2.png` });
+    await originalMarks('단풍이'); // 단어의 원문 짝은 그대로
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '紅葉');
+    const [t, k] = [await tip.boundingBox(), await kanji(1).boundingBox()];
+    assert.ok(t.y + t.height <= k.y || t.y >= k.y + k.height, 'tip covers the kanji');
+    // 한자에서 문장 속 단어로 옮기면 그 단어의 풀이로 바뀐다
+    await hoverCardWord('桜');
+    await originalMarks('*벚꽃이');
+    assert.equal((await tipText()).detail, '');
+    await closeCard();
+  });
+
+  await check('글자로 나눌 수 없는 읽기(今日)는 억지로 나누지 않고, 활용형은 문맥대로(歩 → ある)', async () => {
+    await hoverPageWord('#p1', '今日');
+    await originalMarks('오늘은');
+    await hoverKanji(0);
+    assert.deepEqual(await tipText(), { reading: '', meaning: '이제 금', detail: '음독 コン·キン  훈독 いま' });
+    await closeCard();
+    await hoverPageWord('#p4', '歩');
+    await originalMarks('걸었습니다');
+    await hoverKanji(0);
+    assert.equal((await tipText()).reading, 'ある');
+    await closeCard();
+  });
+
   await check('화면 오른쪽 끝에서도 카드와 풀이가 잘리지 않음', async () => {
     await page.evaluate(() => (document.querySelector('#p5').style.marginLeft = '520px'));
     await hoverPageWord('#p5', '桜');
@@ -303,6 +356,7 @@ const check = async (name, fn) => {
     assert.equal(await sw.evaluate(() => reading('食べた', 'ja')), 'たべた');
     // 문장째 나누면 활용형이 붙어 있고 읽기가 문맥을 따른다
     const split = (text) => sw.evaluate(async (t) => (await units(t)).map((u) => `${t.slice(u.start, u.end)}:${u.reading}`), text);
+    assert.equal((await sw.evaluate(() => kanji({ word: '银行', at: 1, lang: 'zh' }))).reading, 'háng');
     assert.deepEqual(await split('4月に歩いていました。'), ['4月:4がつ', 'に:に', '歩いて:あるいて', 'いました:いました']);
   });
 
