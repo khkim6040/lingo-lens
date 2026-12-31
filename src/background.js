@@ -11,7 +11,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 // content script가 아니라 여기서 돌린다: 페이지마다 라이브러리를 주입하지 않고, 사전(17MB)도 탭 수와 무관하게 한 번만 올라간다.
 // MV3 service worker는 설치 이후의 지연 importScripts를 허용하지 않으므로 최상위에서 불러온다(사전 파일은 첫 요청 때 로드).
 self.window ??= self; // kuromoji 번들의 timers shim이 window를 참조한다
-importScripts('vendor/kuromoji/kuromoji.js', 'vendor/pinyin-pro/index.js', 'shared/ja-numbers.js');
+importScripts('vendor/kuromoji/kuromoji.js', 'vendor/pinyin-pro/index.js', 'shared/ja-numbers.js', 'shared/ja-homographs.js');
 
 let tokenizer; // Promise<Tokenizer>. worker가 유휴 종료되면 다음 요청 때 다시 로드된다
 const loadTokenizer = () =>
@@ -34,12 +34,23 @@ async function reading(word, lang, { text = '', at = 0 } = {}) {
   const inside = text && (await units(text)).filter((u) => u.start < end && u.end > at);
   const fits = inside.length && inside[0].start === at && inside.at(-1).end === end;
   if (fits && inside.every((u, i) => !i || u.start === inside[i - 1].end)) return inside.map((u) => u.reading).join('');
+  // 페이지에서는 数日後의 後만 잡힌다. 따로 읽으면 あと가 되므로 큰 단어 안에서 나는 소리를 쓴다
+  const [whole] = inside;
+  if (inside?.length === 1 && whole.start <= at && end <= whole.end) {
+    const sounds = [...text.slice(whole.start, whole.end)].map((ch, i) => whole.chars[i] || (/\p{sc=Han}/u.test(ch) ? null : toHiragana(ch)));
+    const from = [...text.slice(whole.start, at)].length;
+    const part = sounds.slice(from, from + [...word].length);
+    if (!part.includes(null)) return part.join('');
+  }
   return tokensOf(await loadTokenizer(), word).map((t) => t.read).join('');
 }
 
 // ── 사전의 읽기 고치기 ─────────────────────────────────────────────────
-// 日本은 사전에 にっぽん으로 있다. 둘 다 맞지만 日本語·日本酒처럼 흔한 쪽으로 맞춘다. 何時는 いつ, 何分은 なにぶん으로 있다
-const READINGS = { 日本: 'にほん', 日本人: 'にほんじん', 東日本: 'ひがしにほん', 何時: 'なんじ', 何分: 'なんぷん' };
+// 日本은 사전에 にっぽん으로 있다. 둘 다 맞지만 日本語·日本酒처럼 흔한 쪽으로 맞춘다. 何時는 いつ, 何分은 なにぶん,
+// 木の下는 성씨 このした, この間은 このかん으로 있다. 金·後처럼 이웃한 말에 따라 갈리는 읽기는 shared/ja-homographs.js
+const READINGS = {
+  日本: 'にほん', 日本人: 'にほんじん', 東日本: 'ひがしにほん', 何時: 'なんじ', 何分: 'なんぷん', 木の下: 'きのした', この間: 'このあいだ',
+};
 // 한자로 쓴 十分은 じゅうぶん(충분히)이 흔하다. 앞뒤에 시간이라는 단서가 있을 때만 じゅっぷん으로 읽는다: 九時十分, 十分後, 十分かかる
 const isTenMinutes = (prev, next) =>
   /^(時|約|およそ|あと|わずか|たった|徒歩)$/.test(prev) || /^(前|後|間|以内|ほど|くらい|ぐらい|ごろ|頃|おき|置き|足らず|かか|掛か)/.test(next);
@@ -61,7 +72,7 @@ function tokensOf(tokenizer, text) {
     const t = tokens[i];
     const next = tokens[i + 1]?.surface_form ?? '';
     const prev = out.at(-1)?.surface_form ?? '';
-    const read = READINGS[t.surface_form] ?? hiragana(t);
+    const read = READINGS[t.surface_form] ?? LL.jaHomographs.read(tokens, i, hiragana(t)) ?? hiragana(t);
     // 사전은 何月·何号의 何을 なに로 읽는다. 뒤가 단위면 숫자처럼 なん으로
     const counted = t.surface_form === '何' && tokens[i + 1] && LL.jaNumbers.read('何', next, { dictionaryReading: counterReading(tokens[i + 1]) });
     if ((!isNumber(t) && !counted) || (/^[.．]$/.test(prev) && isNumber(out.at(-2)))) { // 3.5倍의 5는 숫자의 시작이 아니다
@@ -69,8 +80,7 @@ function tokensOf(tokenizer, text) {
       const fixed =
         (allDay && 'じゅう') ||
         (t.surface_form === '十分' && isTenMinutes(prev, next) && 'じゅっぷん') ||
-        (t.surface_form === '何' && WHAT_NAMES.test(next) && 'なん') ||
-        (t.surface_form === '間' && prev === 'の' && 'あいだ'); // 5分の間
+        (t.surface_form === '何' && WHAT_NAMES.test(next) && 'なん');
       // 何分にも, 何分よろしく는 사전대로 なにぶん
       const phrase = t.surface_form === '何分' && (/^(よろしく|宜しく|ご|御)/.test(next) || (next === 'に' && tokens[i + 2]?.surface_form === 'も'));
       out.push({ ...t, read: fixed || (phrase ? hiragana(t) : read) });
@@ -154,7 +164,10 @@ async function units(text) {
     }
     const { read } = t;
     // 글자별 읽기. 나눌 수 없으면 비워 둔다
-    const parts = /\p{sc=Han}/u.test(t.surface_form) ? splitReading(t.surface_form, read, table) : null;
+    const parts =
+      /^\p{sc=Han}$/u.test(t.surface_form) ? [read] // 金さん의 金(きむ)처럼 음훈표에 없는 소리여도 한 글자면 나눌 것이 없다
+      : /\p{sc=Han}/u.test(t.surface_form) ? splitReading(t.surface_form, read, table)
+      : null;
     const chars = parts ?? [...t.surface_form].map(() => '');
     if (last && joinsPrevious(t, last)) {
       const u = out.at(-1);
