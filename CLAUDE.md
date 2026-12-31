@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 개요
 
 Chrome MV3 익스텐션. 페이지를 학습 언어로 번역하고, 번역된 단어에 호버하면 모국어 뜻 카드를 띄운다.
-번역은 Chrome 내장 Translator / LanguageDetector API(온디바이스)만 쓴다. 빌드 단계·번들러·린터가 없다 — 소스 파일이 그대로 로드된다. 런타임 의존성은 한자 읽기용으로 `src/vendor/`에 복사해 둔 두 라이브러리(kuromoji, pinyin-pro)뿐이다(npm 의존성 아님).
+번역은 Chrome 내장 Translator / LanguageDetector API(온디바이스)만 쓴다. 빌드 단계·번들러·린터가 없다 — 소스 파일이 그대로 로드된다. 런타임 의존성은 한자 읽기용으로 `src/vendor/`에 복사해 둔 두 라이브러리(kuromoji, pinyin-pro)와 한자 자료(`vendor/kanji/kanji.json`)뿐이다(npm 의존성 아님).
 
 ## 명령
 
@@ -37,8 +37,10 @@ ES 모듈이 아니다. 각 파일은 IIFE이고 `globalThis.LL`에 붙는다. c
 - `content/page-translator.js` — 텍스트 노드의 `nodeValue`만 교체(DOM 구조 불변). `originals: Map<Text,string>` + `applied: WeakMap`으로 "우리가 쓴 값인지"를 판별해 페이지 자체 변경과 구분하고 복원한다. IntersectionObserver로 지연 번역, MutationObserver로 동적 콘텐츠 처리, 단일 순차 큐(`pump`). 원문이 비라틴 문자 언어면 그 문자가 없는 텍스트 노드는 건너뛴다(`SOURCE_SCRIPT`).
 - `content/lookup.js` — DOM을 쪼개지 않는다: `caretPositionFromPoint` → `Intl.Segmenter(word).containing()`으로 단어 탐색, 하이라이트는 CSS Custom Highlight API(`lingo-lens-hover`).
 - 카드 안 문장 — `lookup.js`의 `showWords()`가 문장을 단어(unit)로 나눠 `<span class="w">`로 그린다(카드는 우리 Shadow DOM이라 쪼개도 된다). 단어에 호버하면 풀이(`.tip`)를 띄우고 원문 짝을 표시한다. 일본어는 background에 `LL_UNITS {text}`를 보내 문장째 형태소 분석한 결과를 쓰고(`歩いて`가 한 단어, 읽기도 문맥대로), 나머지 언어나 실패 때는 `Intl.Segmenter`를 쓴다. 페이지 쪽 호버는 여전히 `Intl.Segmenter`라 `歩`만 잡히므로, 겹치는 unit의 짝을 표시한다.
+- 카드 제목의 한자 — 한 글자씩 `<span class="k">`이고, 호버하면 `LL_KANJI {word, at, lang}`으로 음독·훈독·훈음을 받아 같은 `.tip`에 띄운다. 단어 안에서의 소리(紅葉의 紅 → こう)는 `LL_UNITS`가 문장을 나눌 때 함께 준 `chars`에서 꺼낸다. `splitReading()`이 사전 읽기에 연탁·촉음을 더해 맞춰 보고, 맞지 않으면(今日) 비워 둔다. 뜻은 모국어가 한국어일 때만 훈음, 그 밖에는 backward 번역기다.
+- `vendor/kanji/kanji.json` — `{한자: [음독, 훈독, 훈음]}`. KANJIDIC(CC BY-SA 4.0)과 libhangul(BSD)에서 `scripts/build-kanji.cjs`로 만든다. 손으로 고치지 말고 스크립트를 고쳐 다시 만든다. KANJIDIC 라이선스 때문에 팝업 아래의 출처 표시와 `NOTICE.md`를 지우면 안 된다.
 - `content/aligner.js` — 번역문 단어 ↔ 원문 어절 짝(`LL.SentencePair`). Translator API가 대응 정보를 주지 않아 ① 단어 뜻이 원문 어절에 보이는지(모국어 == 원문 언어일 때) ② 어절을 하나씩 forward로 번역한 결과가 번역문의 그 자리와 겹치는지 ③ 한국어↔일본어면 양옆 짝 사이에 어절이 하나만 남았는지 순으로 본다. 위치만으로는 짝짓지 않고, 애매하면 빈 배열을 돌려준다(틀린 표시가 없는 표시보다 나쁘다). ②는 페이지 번역과 같은 인스턴스를 쓰므로 한 번에 하나씩 요청하고 카드가 닫히면(`close()`) 멈춘다.
-- `background.js` — 툴바 배지와 **한자 읽기**, 일본어 문장 나누기(`LL_UNITS`). `lookup.js`가 학습 언어가 `ja`·`zh`·`zh-Hant`이고 단어에 한자가 있을 때 `LL_READING {word, lang}`을 보내면 히라가나(kuromoji) 또는 병음(pinyin-pro)을 돌려준다. 라이브러리는 최상위 `importScripts`로 불러오고(MV3는 설치 후 지연 import 불가), kuromoji 사전(17MB)은 첫 요청 때 로드한다. worker가 유휴 종료되면 다음 요청에서 다시 로드된다. `dicPath`는 상대 경로여야 한다(로더가 `//`를 합쳐 절대 URL을 깨뜨림).
+- `background.js` — 툴바 배지와 **한자 읽기**, 일본어 문장 나누기(`LL_UNITS`), 한자 풀이(`LL_KANJI`). `lookup.js`가 학습 언어가 `ja`·`zh`·`zh-Hant`이고 단어에 한자가 있을 때 `LL_READING {word, lang}`을 보내면 히라가나(kuromoji) 또는 병음(pinyin-pro)을 돌려준다. 라이브러리는 최상위 `importScripts`로 불러오고(MV3는 설치 후 지연 import 불가), kuromoji 사전(17MB)은 첫 요청 때 로드한다. worker가 유휴 종료되면 다음 요청에서 다시 로드된다. `dicPath`는 상대 경로여야 한다(로더가 `//`를 합쳐 절대 URL을 깨뜨림).
 - `content/ui.js` — `<lingo-lens-root>` Shadow DOM 안의 FAB·토스트·카드. 테스트는 `lingo-lens-root .fab` 같은 셀렉터로 접근한다.
 - `popup/popup.js` — 설정은 `chrome.storage.sync`, 단어장은 `chrome.storage.local`(`wordbook` 키). content script는 `storage.onChanged`로 설정을 반영하고, 언어 설정이 바뀌면 번역을 끈다. 이미 열려 있던 탭에 content script가 없으면 popup이 manifest의 파일 목록으로 `scripting.executeScript`/`insertCSS` 주입 후 재전송한다.
 
