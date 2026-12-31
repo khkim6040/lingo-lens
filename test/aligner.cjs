@@ -215,6 +215,8 @@ const splitWords = (text, lang) =>
       // 단위에 다른 말이 붙은 것
       '8歳児': 'はっさいじ', 二十歳児: 'にじゅっさいじ', 三回戦: 'さんかいせん', '6回戦': 'ろっかいせん', '101号室': 'ひゃくいちごうしつ', 三本目: 'さんぼんめ', '3階建て': 'さんがいだて', '4人分': 'よにんぶん',
       三分の一: 'さんぶんのいち', '3分の1': 'さんぶんのいち', 十分の一: 'じゅうぶんのいち', 数分の一: 'すうぶんのいち', 数十分: 'すうじゅっぷん',
+      // 단위로 시작하지만 다른 말인 것
+      '3階級': 'さんかいきゅう', 十個人: 'じゅう こじん', 三階層: 'さん かいそう', 二つ折り: 'ふたつおり', 三つ折り: 'みつおり', 一つまみ: 'ひとつまみ',
       // 何 + 단위
       何月: 'なんがつ', 何号: 'なんごう', 何級: 'なんきゅう', 何世紀: 'なんせいき', 何種類: 'なんしゅるい', 何通り: 'なんとおり', 何号室: 'なんごうしつ', 何回目: 'なんかいめ', 何歳: 'なんさい', 何日: 'なんにち',
       // 千
@@ -228,7 +230,7 @@ const splitWords = (text, lang) =>
     for (const [word, want] of Object.entries(expected)) {
       const units = await send({ type: 'LL_UNITS', text: word });
       assert.equal(units.map((u) => u.reading).join(' '), want, word);
-      assert.equal(await send({ type: 'LL_READING', word, lang: 'ja' }), want, `${word} (제목)`);
+      assert.equal(await send({ type: 'LL_READING', word, lang: 'ja' }), want.replace(' ', ''), `${word} (제목)`);
     }
     return `${Object.keys(expected).length}단어`;
   });

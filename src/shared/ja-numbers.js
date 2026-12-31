@@ -74,10 +74,14 @@
   }).forEach(([counter, voiced]) => (COUNTERS[counter].voiced = voiced));
   // 하나·둘을 ひと·ふた로 센다: ひとばん
   define((number, reading, _, n) => (n === 1 || n === 2 ? [n === 1 ? 'ひと' : 'ふた', reading] : null), {
-    晩: 'ばん', 箱: 'はこ', 皿: 'さら', 袋: 'ふくろ', 粒: 'つぶ', 切れ: 'きれ',
+    晩: 'ばん', 箱: 'はこ', 皿: 'さら', 袋: 'ふくろ', 粒: 'つぶ', 切れ: 'きれ', つまみ: 'つまみ',
   });
   // 저마다 다른 것
   define((number, reading, _, n) => (n === 1 || n === 2 ? [n === 1 ? 'ひと' : 'ふた', reading] : [geminate(number, /じゅう$/), reading]), { 通り: 'とおり' });
+  define((number, reading, _, n) => {
+    const native = { 2: 'ふた', 3: 'み', 4: 'よ', 8: 'や' }[n];
+    return native ? [native, reading] : null;
+  }, { つ折り: 'つおり' });
   define((number, reading, _, n) => {
     if (n === 1) return ['ひと', 'り'];
     if (n === 2) return ['ふた', 'り'];
@@ -180,7 +184,7 @@
   /**
    * 숫자 + 단위의 읽기를 [숫자, 단위]로. 바꿀 것이 없거나 모르는 단위면 null.
    * afterMonth: 앞이 달 이름(一月一日 → ついたち), inRange: 앞이 '1、'나 '1〜'(1、2人은 いちににん)
-   * dictionaryReading: 단위의 사전 읽기. 표에 없는 歳児·号室 같은 단위를 나눠 읽을 때 쓴다. 이때 attached(二十歳児는 はたち가 아니다)
+   * dictionaryReading: 사전이 단위로 보는 말의 읽기. 표에 없는 歳児·号室 같은 단위를 나눠 읽을 때 쓴다. 이때 attached(二十歳児는 はたち가 아니다)
    */
   function read(number, counter = '', { afterMonth = false, inRange = false, dictionaryReading = '', attached = false } = {}) {
     const n = parse(number);
