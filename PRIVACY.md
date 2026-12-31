@@ -8,7 +8,7 @@ Lingo Lens does not collect, sell, or share your data. The developer runs no ser
 
 **Page content.** To translate a page and look up words, Lingo Lens reads the text of the page you are viewing. Translation and language detection use Chrome's built-in Translator and LanguageDetector APIs, which run on your device. Page text is not sent to the developer or any third party by the extension.
 
-**Pronunciation.** When you press 🔊 on a word card, the word is spoken with Chrome's Web Speech API. Depending on the voice Chrome picks, Chrome may use Google's online speech service for that word. This only happens when you press the button.
+**Pronunciation.** When you press 🔊 on a word card, or click a word or character inside the card, it is spoken with Chrome's Web Speech API. Depending on the voice Chrome picks, Chrome may use Google's online speech service for that word. This only happens when you press or click.
 
 **What is stored, and where.**
 
@@ -27,7 +27,7 @@ Lingo Lens는 사용자 데이터를 수집하거나 판매하거나 공유하�
 
 **페이지 내용.** 번역과 단어 뜻 조회를 위해 보고 있는 페이지의 텍스트를 읽습니다. 번역과 언어 감지는 Chrome에 내장된 Translator·LanguageDetector API가 기기 안에서 처리합니다. 익스텐션이 페이지 텍스트를 개발자나 제3자에게 보내지 않습니다.
 
-**발음 듣기.** 단어 카드의 🔊 버튼을 누르면 Chrome의 Web Speech API로 단어를 읽어 줍니다. Chrome이 고르는 음성에 따라 그 단어가 Google의 온라인 음성 서비스로 처리될 수 있습니다. 버튼을 누를 때만 일어나는 일입니다.
+**발음 듣기.** 단어 카드의 🔊 버튼이나 카드 속 단어·한자를 누르면 Chrome의 Web Speech API로 읽어 줍니다. Chrome이 고르는 음성에 따라 그 단어가 Google의 온라인 음성 서비스로 처리될 수 있습니다. 직접 누를 때만 일어나는 일입니다.
 
 **저장하는 정보와 위치.**
 
