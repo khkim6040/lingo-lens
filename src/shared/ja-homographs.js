@@ -79,7 +79,9 @@
   }
 
   // ── 단어마다 가리는 법. 가릴 수 없으면 undefined ─────────
-  const NAME_TAIL = /^(さん|氏|様|さま|君|くん|ちゃん|先生|大統領|首相|総理|会長|社長|代表|監督|選手|総書記|委員長|議員|長官|大臣|教授|容疑者|被告|家)$/;
+  const isPerson = (t) => t?.pos_detail_2 === '人名'; // 이름이나 さん·氏
+  const GOLD_TAIL =
+    /^(価格|相場|市場|市況|先物|現物|地金|延べ棒|投資|製品|需要|供給|取引|含有|採掘|生産|輸入|輸出|保有|準備|鉱山|鉱脈|鉱床|本位|細工|装飾|買い取り|買取|純度|連動|積立|ETF|ネックレス|ペンダント|指輪|時計)$/;
   const METAL = /^(銀|銅|鉄|白金|プラチナ|ダイヤ|ダイヤモンド|宝石|原油|赤|白|黒|青|緑|紫)$/; // 赤と金은 색
   const MONEY_TAIL = /^(目当て|目的|絡み|がらみ|勘定|集め|次第|なし|無し)$/;
   const MONEY_OF = /^(話|ため|為|問題|力|心配|無駄|使い方|使い道|流れ|余裕|管理|工面|無心|やり取り|やりとり|貸し借り|切れ目|亡者|苦労|悩み|計算|動き|支払い|用意|トラブル|誘惑|こと|事|ない|無い|ある|なる|かかる|要る|いる)$/;
@@ -102,11 +104,17 @@
   const RULES = {
     金(tokens, i) {
       const next = tokens[i + 1];
-      if (NAME_TAIL.test(surface(next)) || next?.pos_detail_2 === '人名') return undefined; // 金さん(きむ)
-      if (isNoun(next)) return MONEY_TAIL.test(surface(next)) ? 'かね' : 'きん'; // 金価格
+      if (GOLD_TAIL.test(surface(next))) return 'きん'; // 金価格
+      if (MONEY_TAIL.test(surface(next))) return 'かね'; // 金目当て
+      // 조사 없이 다른 말이 이어지면 성씨일 때가 많다. 金委員長은 사전대로 두고(きむ), 金|与|正|氏처럼 이름이 잘못 나뉜 것은 뒤에서 찾는다
+      if (isWord(next) && !/^(助詞|助動詞|副詞)$/.test(next.pos)) {
+        for (let j = i + 1; isWord(tokens[j]) && tokens[j].pos !== '助詞'; j++) if (isPerson(tokens[j])) return 'きむ';
+        return undefined;
+      }
       if (!isAlone(tokens, i)) return undefined; // 補助+金
-      const beside = [-1, 1].some((d) => /^[とやか・、]$/.test(surface(tokens[i + d])) && METAL.test(surface(tokens[i + d * 2])));
-      if (beside || (surface(tokens[i - 1]) === 'は' && surface(tokens[i - 2]) === '沈黙')) return 'きん';
+      const beside = [-1, 1].flatMap((d) => (/^[とやか・、]$/.test(surface(tokens[i + d])) && tokens[i + d * 2]) || []);
+      if (beside.some((t) => METAL.test(surface(t))) || (surface(tokens[i - 1]) === 'は' && surface(tokens[i - 2]) === '沈黙')) return 'きん';
+      if (beside.some(isPerson)) return 'きむ'; // 朴、金、李
       const words = ahead(tokens, i);
       const after = particle(tokens, i);
       if (after === 'の') return MONEY_OF.test(words[0]) ? 'かね' : 'きん'; // 金の話, 金の指輪
