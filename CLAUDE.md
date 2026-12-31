@@ -17,6 +17,7 @@ npm run pack                                 # 웹 스토어 업로드용 lingo-
 npm run store:shots                          # 스토어 스크린샷·프로모션 타일 → store/out/{ko,en}/ (mock + store/demo/dict.js)
 ```
 
+- PR을 올리면 GitHub Actions(`.github/workflows/test.yml`)가 `npm test`를 돌리고, 스크린샷을 `screenshots` 아티팩트로 남긴다.
 - 결과는 `PASS/FAIL <시나리오명>` 목록과 `n/m passed`로 출력되고, 스크린샷은 `test/out/`(gitignore)에 남는다.
 - **E2E에 단일 테스트 실행 기능은 없다.** `test/e2e.cjs`의 `check(...)` 블록들은 하나의 브라우저·페이지 상태(번역 on/off, 단어장 내용, 언어쌍 생성 여부)를 순서대로 공유하므로, 하나만 떼어 돌리면 앞 단계 상태가 없어 실패한다. 범위를 줄이려면 뒤쪽 블록을 임시로 주석 처리한다.
 - 수동 확인: `chrome://extensions` → 개발자 모드 → 이 폴더를 "압축해제된 확장 프로그램 로드". Chrome 138+ & HTTPS 페이지 필요.
