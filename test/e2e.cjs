@@ -27,6 +27,7 @@ const check = async (name, fn) => {
     channel: 'chromium',
     headless: true,
     viewport: { width: 1000, height: 760 },
+    deviceScaleFactor: 2, // 스크린샷의 작은 글자가 읽히게
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   });
   let [sw] = ctx.serviceWorkers();
@@ -219,8 +220,8 @@ const check = async (name, fn) => {
   });
 
   await check('문장에서 벗어나면 풀이가 닫히고 처음 단어의 짝으로 돌아옴', async () => {
-    const box = await page.locator('lingo-lens-root .word').boundingBox();
-    await page.mouse.move(box.x + 4, box.y + 4, { steps: 4 });
+    const box = await page.locator('lingo-lens-root .meaning').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
     await tip.waitFor({ state: 'hidden', timeout: 2000 });
     await originalMarks('공원에서');
     await closeCard();
@@ -285,10 +286,10 @@ const check = async (name, fn) => {
     await hoverPageWord('#p5', '紅葉');
     await originalMarks('단풍이');
     await hoverKanji(0);
-    assert.deepEqual(await tipText(), { reading: 'こう', meaning: '붉을 홍', detail: '음독 コウ·ク  훈독 べに·くれない·あか(い)' });
+    assert.deepEqual(await tipText(), { reading: 'こう', meaning: '붉을 홍', detail: '음독 コウ·ク   훈독 べに·くれない·あか(い)' });
     await page.screenshot({ path: `${OUT}/card-kanji-1.png` });
     await hoverKanji(1);
-    assert.deepEqual(await tipText(), { reading: 'よう', meaning: '잎·세대·성씨 엽', detail: '음독 ヨウ  훈독 は' });
+    assert.deepEqual(await tipText(), { reading: 'よう', meaning: '잎·세대·성씨 엽', detail: '음독 ヨウ   훈독 は' });
     await page.screenshot({ path: `${OUT}/card-kanji-2.png` });
     await originalMarks('단풍이'); // 단어의 원문 짝은 그대로
     assert.equal(await page.locator('lingo-lens-root .word').textContent(), '紅葉');
@@ -305,7 +306,7 @@ const check = async (name, fn) => {
     await hoverPageWord('#p1', '今日');
     await originalMarks('오늘은');
     await hoverKanji(0);
-    assert.deepEqual(await tipText(), { reading: '', meaning: '이제 금', detail: '음독 コン·キン  훈독 いま' });
+    assert.deepEqual(await tipText(), { reading: '', meaning: '이제 금', detail: '음독 コン·キン   훈독 いま' });
     await closeCard();
     await hoverPageWord('#p4', '歩');
     await originalMarks('걸었습니다');

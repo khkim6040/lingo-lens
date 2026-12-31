@@ -76,7 +76,7 @@
     .tip-meaning { font-weight: 700; }
     .tip-meaning.loading { font-weight: 400; color: #6b7280; }
     .tip-hint { margin-left: 8px; font-size: 10px; color: #6b7280; white-space: nowrap; }
-    .tip-detail { margin-top: 2px; font-size: 12px; color: #374151; }
+    .tip-detail { margin-top: 2px; font-size: 12px; color: #374151; white-space: pre-wrap; }
     .tip-detail:empty { display: none; }
     .actions { margin-top: 10px; display: flex; justify-content: flex-end; }
     .save {
