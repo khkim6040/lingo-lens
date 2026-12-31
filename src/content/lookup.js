@@ -367,7 +367,7 @@
       if (info?.reading) this.ui.setTip({ reading: info.reading });
       const list = (key, readings) =>
         readings ? [LL.t(key, readings.split(' ').slice(0, MAX_READINGS).map((r) => r.replace(/\.(.+)/, '($1)')).join('·'))] : [];
-      this.ui.setTip({ detail: [...list('kanjiOn', info?.on), ...list('kanjiKun', info?.kun)].join('  ') });
+      this.ui.setTip({ detail: [...list('kanjiOn', info?.on), ...list('kanjiKun', info?.kun)].join('   ') });
       if (info?.hunum && LL.sameLang(this.settings.nativeLang, 'ko')) this.ui.setTip({ meaning: info.hunum });
       else this.showMeaning(ch, live);
     }
