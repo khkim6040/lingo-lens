@@ -16,6 +16,7 @@
   "labelSentence": { "message": "Sentence" },
   "labelOriginal": { "message": "Original" },
   "expandTitle": { "message": "Click to expand" },
+  "tipSpeak": { "message": "Click to listen" },
   "saveWord": { "message": "☆ Save to wordbook" },
   "saved": { "message": "★ Saved" },
   "meaningLoading": { "message": "Loading meaning…" },

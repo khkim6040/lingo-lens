@@ -3,6 +3,8 @@
  * DOM을 <span>으로 쪼개지 않고, 마우스 좌표 → caretPositionFromPoint → Intl.Segmenter로
  * 그 자리의 '단어'를 찾는다. 하이라이트는 CSS Custom Highlight API로 그려서 DOM을 건드리지 않는다.
  * Intl.Segmenter는 띄어쓰기가 없는 일본어·중국어도 사전 기반으로 단어를 나눠 준다.
+ *
+ * 카드 안의 문장도 단어마다 호버할 수 있다. 이때 풀이와 함께, 원문에서 짝이 되는 자리(aligner.js)를 표시한다.
  */
 (() => {
   const LL = (globalThis.LL ??= {});
@@ -13,6 +15,7 @@
   const READING_LANGS = new Set(['ja', 'zh', 'zh-Hant']); // 글자만으로는 발음을 알 수 없는 언어
   const MAX_SELECTION = 80;
   const HIDE_GRACE_MS = 220;
+  const WORD_DELAY_MS = 120; // 카드 안에서는 이미 읽는 중이니 페이지(hoverDelay)보다 짧게 기다린다
 
   function caretAt(x, y) {
     if (document.caretPositionFromPoint) {
@@ -41,8 +44,10 @@
     constructor({ engine, ui, settings, isTarget, getOriginal }) {
       Object.assign(this, { engine, ui, isTarget, getOriginal });
       this.current = null;
+      this.word = null; // 카드 안에서 호버 중인 단어 {index}
       this.moveTimer = 0;
       this.hideTimer = 0;
+      this.wordTimer = 0;
       this.updateSettings(settings);
       // Chrome은 첫 getVoices()에 빈 배열을 주고 비동기로 채운다. 미리 불러 둬야 첫 발음부터 speak()가 음성을 고른다.
       self.speechSynthesis?.getVoices();
@@ -54,7 +59,10 @@
       this.onScroll = this.onScroll.bind(this);
 
       ui.onSave = () => this.save();
-      ui.onSpeak = () => this.speak();
+      ui.onSpeak = () => this.speak(this.current?.word);
+      ui.onWordEnter = (index, y) => this.enterWord(index, y);
+      ui.onWordLeave = () => this.leaveWord();
+      ui.onWordClick = (index) => this.speak(this.wordText(this.current, index));
       ui.onCardLeave = () => this.current?.source === 'hover' && this.scheduleHide();
     }
 
@@ -62,7 +70,6 @@
       this.settings = settings;
       this.lang = settings.targetLang;
       this.wordSeg = new Intl.Segmenter(this.lang, { granularity: 'word' });
-      this.sentenceSeg = new Intl.Segmenter(this.lang, { granularity: 'sentence' });
     }
 
     enable() {
@@ -87,6 +94,7 @@
     onMove(e) {
       if (this.ui.isFromUI(e)) {
         clearTimeout(this.hideTimer);
+        clearTimeout(this.moveTimer); // 카드로 오는 길에 스친 단어로 카드가 바뀌지 않게
         return;
       }
       clearTimeout(this.moveTimer);
@@ -176,7 +184,7 @@
 
     // ── 카드 표시 ───────────────────────────────────────
     async show(hit) {
-      clearTimeout(this.hideTimer);
+      this.leaveCurrent();
       this.current = hit;
       try {
         CSS.highlights?.set(HIGHLIGHT, new Highlight(hit.range));
@@ -184,22 +192,11 @@
         /* Highlight API 미지원 환경은 하이라이트만 생략 */
       }
 
-      const text = hit.node.nodeValue || '';
-      const seg = this.sentenceSeg.segment(text).containing(Math.min(hit.start, text.length - 1));
-      const rawSentence = seg?.segment ?? text;
-      const lead = rawSentence.length - rawSentence.trimStart().length;
-      hit.sentence = rawSentence.trim();
-      hit.original = this.getOriginal(hit.node);
-
-      this.ui.showCard({
-        word: hit.word,
-        sentence: hit.sentence,
-        wordIndex: seg ? hit.start - seg.index - lead : -1,
-        original: hit.original,
-        rect: hit.range.getBoundingClientRect(),
-      });
+      this.locate(hit);
+      this.ui.showCard({ ...hit, rect: hit.range.getBoundingClientRect() });
 
       this.showReading(hit);
+      this.showWords(hit);
       try {
         const meaning = await this.engine.lookup(hit.word);
         if (this.current !== hit) return;
@@ -211,17 +208,138 @@
       }
     }
 
-    /** 한자가 든 일본어·중국어 단어면 background에 읽기를 물어 카드에 붙인다. 부가 정보라 실패하면 생략한다. */
-    async showReading(hit) {
-      if (!READING_LANGS.has(this.lang) || !HAS_HAN.test(hit.word)) return;
+    /** 단어가 든 문장과, 원문에서 그 문장에 해당하는 부분을 찾아 hit에 채운다 */
+    locate(hit) {
+      const raw = hit.node.nodeValue || '';
+      const text = raw.trim();
+      const at = Math.max(0, hit.start - raw.indexOf(text));
+      const { start, end } = LL.sentencesOf(text, this.lang).find((s) => at < s.end) ?? { start: 0, end: text.length };
+      const sentence = text.slice(start, end);
+      const inside = sentence.startsWith(hit.word, at - start) ? at - start : sentence.indexOf(hit.word);
+      const original = this.getOriginal(hit.node);
+      Object.assign(hit, {
+        sentence,
+        wordRange: inside >= 0 ? { start: inside, end: inside + hit.word.length } : null,
+        original,
+        originalRange:
+          original &&
+          LL.pairSentence({ original, source: this.engine.source, translated: text, target: this.lang, at }),
+      });
+    }
+
+    /** 한자가 든 일본어·중국어 단어면 background에 읽기를 묻는다. 부가 정보라 실패하면 빈 문자열 */
+    async readingOf(word) {
+      if (!READING_LANGS.has(this.lang) || !HAS_HAN.test(word)) return '';
       try {
-        const reading = await chrome.runtime.sendMessage({ type: 'LL_READING', word: hit.word, lang: this.lang });
-        if (this.current !== hit || !reading) return;
-        hit.reading = reading;
-        this.ui.setReading(reading);
+        return (await chrome.runtime.sendMessage({ type: 'LL_READING', word, lang: this.lang })) || '';
       } catch (e) {
         console.warn('[Lingo Lens] 읽기 조회 실패', e);
+        return '';
       }
+    }
+
+    async showReading(hit) {
+      const reading = await this.readingOf(hit.word);
+      if (this.current !== hit || !reading) return;
+      hit.reading = reading;
+      this.ui.setReading(reading);
+    }
+
+    // ── 카드 안 문장: 단어별 풀이와 원문 짝 ───────────────
+    /** 문장을 단어로 나눠 호버할 수 있게 하고, 페이지에서 고른 단어의 짝을 원문에 표시한다 */
+    async showWords(hit) {
+      const units = await this.splitWords(hit.sentence);
+      if (this.current !== hit) return;
+      hit.units = units;
+      this.ui.setWords(units);
+      if (!hit.original) return; // 읽기 모드
+
+      const { start, end } = hit.originalRange;
+      hit.pair = new LL.SentencePair({
+        engine: this.engine,
+        sentence: hit.sentence,
+        units,
+        original: hit.original.slice(start, end),
+      });
+      const { wordRange } = hit;
+      if (!wordRange) return;
+      const picked = units.flatMap((u, i) => (u.start < wordRange.end && u.end > wordRange.start ? [i] : []));
+      const ranges = await this.findPairs(hit, picked);
+      if (this.current !== hit) return;
+      hit.pairRanges = ranges;
+      if (!this.word) this.ui.markOriginal(ranges);
+    }
+
+    /** 일본어는 background의 형태소 분석으로(활용형이 붙어 있고 읽기가 문맥을 따른다), 나머지는 Intl.Segmenter로 */
+    async splitWords(sentence) {
+      if (LL.sameLang(this.lang, 'ja')) {
+        try {
+          const units = await chrome.runtime.sendMessage({ type: 'LL_UNITS', text: sentence });
+          if (units?.length) return units;
+        } catch (e) {
+          console.warn('[Lingo Lens] 문장 나누기 실패', e);
+        }
+      }
+      return [...this.wordSeg.segment(sentence)]
+        .filter((s) => s.isWordLike && HAS_LETTER.test(s.segment))
+        .map((s) => ({ start: s.index, end: s.index + s.segment.length }));
+    }
+
+    async findPairs(hit, indexes) {
+      try {
+        const found = await Promise.all(indexes.map((i) => hit.pair.find(i)));
+        return LL.mergeRanges(found.flat());
+      } catch (e) {
+        if (this.current === hit) console.warn('[Lingo Lens] 원문 짝 찾기 실패', e);
+        return [];
+      }
+    }
+
+    wordText(hit, index) {
+      const unit = hit?.units?.[index];
+      return unit ? hit.sentence.slice(unit.start, unit.end) : '';
+    }
+
+    enterWord(index, y) {
+      clearTimeout(this.wordTimer);
+      if (this.word?.index === index) return;
+      this.wordTimer = setTimeout(() => this.showWord(index, y), WORD_DELAY_MS);
+    }
+
+    leaveWord() {
+      clearTimeout(this.wordTimer);
+      this.wordTimer = setTimeout(() => this.hideWord(), HIDE_GRACE_MS);
+    }
+
+    async showWord(index, y) {
+      const hit = this.current;
+      const text = this.wordText(hit, index);
+      if (!text) return;
+      const word = { index };
+      this.word = word;
+      const live = () => this.current === hit && this.word === word;
+
+      const { reading } = hit.units[index];
+      this.ui.showTip(index, { reading: HAS_HAN.test(text) ? (reading ?? '') : '', y });
+      this.ui.markOriginal([]);
+      if (reading === undefined) this.readingOf(text).then((r) => live() && this.ui.setTip({ reading: r }));
+      if (hit.pair) {
+        this.findPairs(hit, [index]).then((ranges) => live() && this.ui.markOriginal(ranges, { inner: true }));
+      }
+      try {
+        const meaning = await this.engine.lookup(text);
+        if (live()) this.ui.setTip({ meaning: meaning ?? LL.t('sameLang') });
+      } catch (e) {
+        console.warn('[Lingo Lens] 뜻 조회 실패', e);
+        if (live()) this.ui.setTip({ meaning: LL.t('lookupFailed') });
+      }
+    }
+
+    hideWord() {
+      if (!this.word) return;
+      this.word = null;
+      this.ui.hideTip();
+      this.ui.markOriginal(this.current?.pairRanges ?? []);
     }
 
     scheduleHide() {
@@ -231,9 +349,17 @@
       }, HIDE_GRACE_MS);
     }
 
-    hide() {
+    /** 지금 카드에 딸린 일을 모두 멈춘다 */
+    leaveCurrent() {
       clearTimeout(this.hideTimer);
+      clearTimeout(this.wordTimer);
+      this.current?.pair?.close();
       this.current = null;
+      this.word = null;
+    }
+
+    hide() {
+      this.leaveCurrent();
       CSS.highlights?.delete(HIGHLIGHT);
       this.ui.hideCard();
     }
@@ -255,11 +381,10 @@
       if (this.current === c) this.ui.markSaved();
     }
 
-    speak() {
-      const c = this.current;
-      if (!c || !('speechSynthesis' in self)) return;
+    speak(text) {
+      if (!text || !('speechSynthesis' in self)) return;
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(c.word);
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = this.lang;
       // ponytail: 이름 기반 휴리스틱(macOS 음성 이름 기준). 부족하면 popup에 음성 선택 설정을 추가한다.
       // 고품질(Premium > Enhanced) 우선, 기계음(Eloquence)·원격 음성은 다른 음성이 없을 때만. 동점이면 앞선 음성.
