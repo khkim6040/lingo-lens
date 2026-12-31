@@ -20,5 +20,5 @@ globalThis.__llDemoDict = {
     'Story · April 2026': '文 · 2026年4月',
   },
   'ja>ko': { 桜: '벚꽃', 紅葉: '단풍', 散歩道: '산책길', 図書館: '도서관', 読書: '독서' },
-  'ja>en': { 桜: 'cherry blossoms', 紅葉: 'autumn leaves', 散歩道: 'walking path', 図書館: 'library', 読書: 'reading' },
+  'ja>en': { 桜: 'cherry blossoms', 紅葉: 'autumn leaves', 散歩道: 'walking path', 図書館: 'library', 読書: 'reading', 紅: 'crimson' },
 };
