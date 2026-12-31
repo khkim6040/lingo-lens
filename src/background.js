@@ -64,10 +64,11 @@ function kindOf(t, prev) {
 }
 
 async function units(text) {
+  const [tokenizer, table] = await Promise.all([loadTokenizer(), loadKanji()]);
   const out = [];
   let last = null;
   let at = 0;
-  for (const t of (await loadTokenizer()).tokenize(text)) {
+  for (const t of tokenizer.tokenize(text)) {
     const start = at;
     at += t.surface_form.length;
     if (t.pos === '記号' || !/[\p{L}\p{N}]/u.test(t.surface_form)) {
@@ -76,22 +77,100 @@ async function units(text) {
     }
     const month = t.surface_form === '月' && last?.pos_detail_1 === '数'; // 사전은 4月을 '4'+'つき'로 읽는다
     const read = month ? 'がつ' : toHiragana(t.reading ?? t.surface_form);
+    // 글자별 읽기. 나눌 수 없으면 비워 둔다
+    const parts = /\p{sc=Han}/u.test(t.surface_form) && t.reading ? splitReading(t.surface_form, read, table) : null;
+    const chars = parts ?? [...t.surface_form].map(() => '');
     if (last && joinsPrevious(t, last)) {
       const u = out.at(-1);
       u.end = at;
       u.reading += read;
+      u.chars.push(...chars);
       if (last.pos === '接頭詞') u.kind = kindOf(t);
     } else {
-      out.push({ start, end: at, reading: read, kind: kindOf(t, last) });
+      out.push({ start, end: at, reading: read, chars, kind: kindOf(t, last) });
     }
     last = t;
   }
   return out;
 }
 
+// ── 한자 한 글자의 음·훈·새김 ──────────────────────────────────────────
+// 데이터: src/vendor/kanji (scripts/build-kanji.cjs로 만든다). { 한자: [음독, 훈독, 한국어 훈음] }
+let kanjiTable; // Promise<object>. 첫 요청 때 읽는다
+const loadKanji = () =>
+  (kanjiTable ??= fetch('vendor/kanji/kanji.json')
+    .then((r) => r.json())
+    .catch((e) => {
+      kanjiTable = undefined; // 다음 요청에서 재시도
+      throw e;
+    }));
+
+const VOICED = 'かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼ'; // 청음 다음이 탁음
+const HANDAKU = { は: 'ぱ', ひ: 'ぴ', ふ: 'ぷ', へ: 'ぺ', ほ: 'ぽ' };
+const RENYO = { う: 'い', く: 'き', ぐ: 'ぎ', す: 'し', つ: 'ち', ぬ: 'に', ぶ: 'び', む: 'み', る: 'り' }; // 5단 동사 연용형
+
+/** 한자 하나가 단어 안에서 날 수 있는 소리들 → 사전 읽기에서 얼마나 달라졌는지(0이 그대로) */
+function soundsOf(ch, [on, kun]) {
+  const sounds = new Map(ch === '日' ? [['に', 1]] : []); // 日本. 사전에는 이름 읽기로만 있다
+  const add = (sound, cost) => sounds.set(sound, Math.min(cost, sounds.get(sound) ?? 9));
+  for (const r of toHiragana(on).split(' ')) add(r, 0);
+  for (const r of kun.split(' ')) {
+    const [stem, okuri = ''] = r.split('.');
+    add(stem, 0);
+    if (!okuri) continue;
+    add(stem + okuri, 1); // 送り仮名를 적지 않은 단어: 受付(うけつけ)
+    add(stem + okuri.slice(0, -1) + (RENYO[okuri.at(-1)] ?? ''), 1);
+    if (okuri.endsWith('る')) add(stem + okuri.slice(0, -1), 1);
+  }
+  sounds.delete('');
+  for (const [sound, cost] of [...sounds]) {
+    const voiced = VOICED.indexOf(sound[0]);
+    if (voiced >= 0 && voiced % 2 === 0) add(VOICED[voiced + 1] + sound.slice(1), cost + 1); // 友+達(たち → だち)
+    if (HANDAKU[sound[0]]) add(HANDAKU[sound[0]] + sound.slice(1), cost + 1); // 散+歩(ほ → ぽ)
+  }
+  for (const [sound, cost] of [...sounds]) {
+    if (sound.length > 1 && /[つくちきり]$/.test(sound)) add(`${sound.slice(0, -1)}っ`, cost + 1); // 学+校(がく → がっ)
+  }
+  return sounds;
+}
+
+/**
+ * 단어의 읽기를 글자별로 나눈다. 紅葉(こうよう) → [こう, よう]
+ * 今日(きょう)·大人(おとな)처럼 글자로 나눌 수 없는 읽기면 null.
+ */
+function splitReading(word, reading, table) {
+  const chars = [...word];
+  const memo = new Map();
+  const solve = (i, at) => {
+    if (i === chars.length) return at === reading.length ? { cost: 0, parts: [] } : null;
+    const key = `${i}:${at}`;
+    if (memo.has(key)) return memo.get(key);
+    const ch = chars[i] === '々' && i ? chars[i - 1] : chars[i];
+    const sounds = table[ch] ? soundsOf(ch, table[ch]) : new Map([[toHiragana(ch), 0]]);
+    let best = null;
+    for (const [sound, cost] of sounds) {
+      if (!reading.startsWith(sound, at)) continue;
+      const rest = solve(i + 1, at + sound.length);
+      if (rest && (!best || rest.cost + cost < best.cost)) best = { cost: rest.cost + cost, parts: [sound, ...rest.parts] };
+    }
+    memo.set(key, best);
+    return best;
+  };
+  return solve(0, 0)?.parts ?? null;
+}
+
+/** 한자 한 글자의 풀이. 중국어는 word의 at번째 글자로 물으면 단어 안에서의 병음을 함께 준다 */
+async function kanji({ word, at, lang }) {
+  const ch = [...word][at];
+  const [on = '', kun = '', hunum = ''] = (await loadKanji())[ch] ?? [];
+  if (lang === 'ja') return { on, kun, hunum };
+  return { on: '', kun: '', hunum, reading: pinyinPro.pinyin(word, { type: 'array' })[at] ?? '' };
+}
+
 const HANDLERS = {
   LL_READING: { run: (msg) => reading(msg.word, msg.lang), empty: '' },
   LL_UNITS: { run: (msg) => units(msg.text), empty: null },
+  LL_KANJI: { run: kanji, empty: null },
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

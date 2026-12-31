@@ -17,6 +17,8 @@
   "labelOriginal": { "message": "Original" },
   "expandTitle": { "message": "Click to expand" },
   "tipSpeak": { "message": "Click to listen" },
+  "kanjiOn": { "message": "On $1" },
+  "kanjiKun": { "message": "Kun $1" },
   "saveWord": { "message": "☆ Save to wordbook" },
   "saved": { "message": "★ Saved" },
   "meaningLoading": { "message": "Loading meaning…" },
@@ -48,5 +50,6 @@
   "clearAll": { "message": "Clear all" },
   "clearConfirm": { "message": "Click again to clear" },
   "wbEmpty": { "message": "Words you save with ☆ on a word card show up here." },
-  "deleteWord": { "message": "Delete" }
+  "deleteWord": { "message": "Delete" },
+  "credits": { "message": "Kanji data" }
 }

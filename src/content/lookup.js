@@ -5,6 +5,7 @@
  * Intl.Segmenter는 띄어쓰기가 없는 일본어·중국어도 사전 기반으로 단어를 나눠 준다.
  *
  * 카드 안의 문장도 단어마다 호버할 수 있다. 이때 풀이와 함께, 원문에서 짝이 되는 자리(aligner.js)를 표시한다.
+ * 카드 제목의 단어는 한자 한 글자마다 뜻과 읽는 법을 볼 수 있다.
  */
 (() => {
   const LL = (globalThis.LL ??= {});
@@ -15,7 +16,8 @@
   const READING_LANGS = new Set(['ja', 'zh', 'zh-Hant']); // 글자만으로는 발음을 알 수 없는 언어
   const MAX_SELECTION = 80;
   const HIDE_GRACE_MS = 220;
-  const WORD_DELAY_MS = 120; // 카드 안에서는 이미 읽는 중이니 페이지(hoverDelay)보다 짧게 기다린다
+  const MAX_READINGS = 5; // 한자 풀이에 보일 음독·훈독 수. 生처럼 스무 개가 넘는 글자도 있다
+  const PART_DELAY_MS = 120; // 카드 안에서는 이미 읽는 중이니 페이지(hoverDelay)보다 짧게 기다린다
 
   function caretAt(x, y) {
     if (document.caretPositionFromPoint) {
@@ -44,10 +46,10 @@
     constructor({ engine, ui, settings, isTarget, getOriginal }) {
       Object.assign(this, { engine, ui, isTarget, getOriginal });
       this.current = null;
-      this.word = null; // 카드 안에서 호버 중인 단어 {index}
+      this.part = null; // 카드 안에서 호버 중인 조각 {kind: 'word' | 'kanji', index}
       this.moveTimer = 0;
       this.hideTimer = 0;
-      this.wordTimer = 0;
+      this.partTimer = 0;
       this.updateSettings(settings);
       // Chrome은 첫 getVoices()에 빈 배열을 주고 비동기로 채운다. 미리 불러 둬야 첫 발음부터 speak()가 음성을 고른다.
       self.speechSynthesis?.getVoices();
@@ -60,9 +62,10 @@
 
       ui.onSave = () => this.save();
       ui.onSpeak = () => this.speak(this.current?.word);
-      ui.onWordEnter = (index, y) => this.enterWord(index, y);
-      ui.onWordLeave = () => this.leaveWord();
-      ui.onWordClick = (index) => this.speak(this.wordText(this.current, index));
+      ui.onPartEnter = (kind, index, y) => this.enterPart(kind, index, y);
+      ui.onPartLeave = () => this.leavePart();
+      ui.onPartClick = (kind, index) =>
+        kind === 'word' ? this.speak(this.wordText(this.current, index)) : this.speakKanji(this.current, index);
       ui.onCardLeave = () => this.current?.source === 'hover' && this.scheduleHide();
     }
 
@@ -267,7 +270,7 @@
       const ranges = await this.findPairs(hit, picked);
       if (this.current !== hit) return;
       hit.pairRanges = ranges;
-      if (!this.word) this.ui.markOriginal(ranges);
+      if (this.part?.kind !== 'word') this.ui.markOriginal(ranges);
     }
 
     /** 일본어는 background의 형태소 분석으로(활용형이 붙어 있고 읽기가 문맥을 따른다), 나머지는 Intl.Segmenter로 */
@@ -300,32 +303,48 @@
       return unit ? hit.sentence.slice(unit.start, unit.end) : '';
     }
 
-    enterWord(index, y) {
-      clearTimeout(this.wordTimer);
-      if (this.word?.index === index) return;
-      this.wordTimer = setTimeout(() => this.showWord(index, y), WORD_DELAY_MS);
+    enterPart(kind, index, y) {
+      clearTimeout(this.partTimer);
+      if (this.part?.kind === kind && this.part.index === index) return;
+      this.partTimer = setTimeout(() => this.showPart(kind, index, y), PART_DELAY_MS);
     }
 
-    leaveWord() {
-      clearTimeout(this.wordTimer);
-      this.wordTimer = setTimeout(() => this.hideWord(), HIDE_GRACE_MS);
+    leavePart() {
+      clearTimeout(this.partTimer);
+      this.partTimer = setTimeout(() => this.hidePart(), HIDE_GRACE_MS);
     }
 
-    async showWord(index, y) {
+    showPart(kind, index, y) {
       const hit = this.current;
-      const text = this.wordText(hit, index);
-      if (!text) return;
-      const word = { index };
-      this.word = word;
-      const live = () => this.current === hit && this.word === word;
+      if (!hit) return;
+      this.hidePart();
+      const part = { kind, index };
+      this.part = part;
+      const live = () => this.current === hit && this.part === part;
+      return kind === 'word' ? this.showWord(hit, index, y, live) : this.showKanji(hit, index, y, live);
+    }
 
+    hidePart() {
+      const { kind } = this.part ?? {};
+      if (!kind) return;
+      this.part = null;
+      this.ui.hideTip();
+      if (kind === 'word') this.ui.markOriginal(this.current?.pairRanges ?? []);
+    }
+
+    async showWord(hit, index, y, live) {
+      const text = this.wordText(hit, index);
       const { reading } = hit.units[index];
-      this.ui.showTip(index, { reading: HAS_HAN.test(text) ? (reading ?? '') : '', y });
+      this.ui.showTip('word', index, { reading: HAS_HAN.test(text) ? (reading ?? '') : '', y });
       this.ui.markOriginal([]);
       if (reading === undefined) this.readingOf(text).then((r) => live() && this.ui.setTip({ reading: r }));
       if (hit.pair) {
         this.findPairs(hit, [index]).then((ranges) => live() && this.ui.markOriginal(ranges, { inner: true }));
       }
+      this.showMeaning(text, live);
+    }
+
+    async showMeaning(text, live) {
       try {
         const meaning = await this.engine.lookup(text);
         if (live()) this.ui.setTip({ meaning: meaning ?? LL.t('sameLang') });
@@ -335,11 +354,48 @@
       }
     }
 
-    hideWord() {
-      if (!this.word) return;
-      this.word = null;
-      this.ui.hideTip();
-      this.ui.markOriginal(this.current?.pairRanges ?? []);
+    // ── 제목 단어의 한자 한 글자 ─────────────────────────
+    /**
+     * 뜻은 한국어 훈음(붉을 홍)을 쓰고, 모국어가 한국어가 아니거나 훈음이 없는 글자는 번역기에 묻는다.
+     * 읽기는 이 단어 안에서 나는 소리를 앞에, 음독·훈독 목록을 아랫줄에 둔다.
+     */
+    async showKanji(hit, index, y, live) {
+      const ch = [...hit.word][index];
+      this.ui.showTip('kanji', index, { reading: this.soundInWord(hit, index), y });
+      const info = await this.kanjiInfo(hit, index);
+      if (!live()) return;
+      if (info?.reading) this.ui.setTip({ reading: info.reading });
+      const list = (key, readings) =>
+        readings ? [LL.t(key, readings.split(' ').slice(0, MAX_READINGS).map((r) => r.replace(/\.(.+)/, '($1)')).join('·'))] : [];
+      this.ui.setTip({ detail: [...list('kanjiOn', info?.on), ...list('kanjiKun', info?.kun)].join('  ') });
+      if (info?.hunum && LL.sameLang(this.settings.nativeLang, 'ko')) this.ui.setTip({ meaning: info.hunum });
+      else this.showMeaning(ch, live);
+    }
+
+    /** 단어의 index번째 글자가 이 문장에서 어떻게 읽히는지(紅葉의 紅 → こう). 今日처럼 나눌 수 없으면 빈 문자열 */
+    soundInWord(hit, index) {
+      if (!hit.wordRange) return '';
+      const at = hit.wordRange.start + [...hit.word].slice(0, index).join('').length;
+      const unit = hit.units?.find((u) => u.start <= at && at < u.end);
+      return unit?.chars?.[[...hit.sentence.slice(unit.start, at)].length] ?? '';
+    }
+
+    /** 부가 정보라 실패하면 null. 뜻은 번역기로 대신한다 */
+    async kanjiInfo(hit, index) {
+      if (!READING_LANGS.has(this.lang)) return null;
+      try {
+        return await chrome.runtime.sendMessage({ type: 'LL_KANJI', word: hit.word, at: index, lang: this.lang });
+      } catch (e) {
+        console.warn('[Lingo Lens] 한자 조회 실패', e);
+        return null;
+      }
+    }
+
+    /** 한자를 그대로 읽히면 다른 읽기가 나올 수 있어, 화면에 보인 읽기를 들려준다 */
+    async speakKanji(hit, index) {
+      const sound = this.soundInWord(hit, index);
+      const info = sound ? null : await this.kanjiInfo(hit, index);
+      this.speak(sound || (info?.on || info?.kun || '').split(' ')[0].replace('.', '') || [...hit.word][index]);
     }
 
     scheduleHide() {
@@ -352,10 +408,10 @@
     /** 지금 카드에 딸린 일을 모두 멈춘다 */
     leaveCurrent() {
       clearTimeout(this.hideTimer);
-      clearTimeout(this.wordTimer);
+      clearTimeout(this.partTimer);
       this.current?.pair?.close();
       this.current = null;
-      this.word = null;
+      this.part = null;
     }
 
     hide() {

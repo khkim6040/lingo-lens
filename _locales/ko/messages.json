@@ -17,6 +17,8 @@
   "labelOriginal": { "message": "원문" },
   "expandTitle": { "message": "클릭해서 펼치기" },
   "tipSpeak": { "message": "클릭: 발음" },
+  "kanjiOn": { "message": "음독 $1" },
+  "kanjiKun": { "message": "훈독 $1" },
   "saveWord": { "message": "☆ 단어장에 저장" },
   "saved": { "message": "★ 저장됨" },
   "meaningLoading": { "message": "뜻 불러오는 중…" },
@@ -48,5 +50,6 @@
   "clearAll": { "message": "전체 삭제" },
   "clearConfirm": { "message": "한 번 더 누르면 삭제" },
   "wbEmpty": { "message": "단어 카드의 ☆ 버튼으로 저장하면 여기에 모입니다." },
-  "deleteWord": { "message": "삭제" }
+  "deleteWord": { "message": "삭제" },
+  "credits": { "message": "한자 정보" }
 }
