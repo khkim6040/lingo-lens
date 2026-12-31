@@ -46,12 +46,34 @@
     .meaning { margin-top: 2px; font-size: 15px; color: #fcd34d; word-break: break-word; }
     .meaning.loading { color: #6b7280; }
     .label { margin-top: 8px; font-size: 10px; letter-spacing: .06em; color: #6b7280; }
+    .more .label { cursor: pointer; }
+    .more .label::after { content: ' ▾'; }
+    .more.expanded .label::after { content: ' ▴'; }
     .text {
-      font-size: 12.5px; color: #d1d5db; cursor: pointer; overflow: hidden;
-      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+      font-size: 12.5px; color: #d1d5db; overflow: hidden;
+      display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
     }
-    .text.expanded { -webkit-line-clamp: unset; }
-    mark { background: rgba(252,211,77,.22); color: #fde68a; border-radius: 3px; padding: 0 1px; }
+    .more .text { cursor: pointer; }
+    .expanded .text { -webkit-line-clamp: unset; }
+    .rest { color: #6b7280; }
+    .original-box:not(.expanded) .rest { display: none; }
+    /* 표시는 폭을 바꾸지 않는다. 바꾸면 줄바꿈이 달라져 마우스 밑의 단어가 움직인다 */
+    mark { background: rgba(252,211,77,.22); color: #fde68a; border-radius: 3px; box-shadow: 0 0 0 1px rgba(252,211,77,.22); }
+    .w { cursor: pointer; border-radius: 3px; }
+    .w.on, mark.on { background: #4f46e5; color: #fff; box-shadow: 0 0 0 1px #4f46e5; }
+    .w.on mark { background: none; color: inherit; box-shadow: none; }
+
+    /* 카드 안 단어의 풀이. 윗줄 단어로 옮겨 가는 마우스를 막지 않도록 클릭·호버를 통과시킨다 */
+    .tip {
+      position: fixed; left: 0; top: 0; width: max-content; max-width: 260px; padding: 5px 9px; border-radius: 8px;
+      background: #f9fafb; color: #111827; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.45);
+      pointer-events: none; word-break: break-word;
+    }
+    .tip-reading { color: #4f46e5; margin-right: 6px; }
+    .tip-reading:empty { display: none; }
+    .tip-meaning { font-weight: 700; }
+    .tip-meaning.loading { font-weight: 400; color: #6b7280; }
+    .tip-hint { margin-left: 8px; font-size: 10px; color: #6b7280; white-space: nowrap; }
     .actions { margin-top: 10px; display: flex; justify-content: flex-end; }
     .save {
       border: 1px solid #374151; background: #1f2937; color: #e5e7eb; border-radius: 8px;
@@ -73,18 +95,46 @@
       </div>
       <div class="meaning"></div>
       <div class="sentence-box">
-        <div class="label">${LL.t('labelSentence')}</div>
-        <div class="text sentence" title="${LL.t('expandTitle')}"></div>
+        <div class="label" title="${LL.t('expandTitle')}">${LL.t('labelSentence')}</div>
+        <div class="text sentence"></div>
       </div>
       <div class="original-box">
-        <div class="label">${LL.t('labelOriginal')}</div>
-        <div class="text original" title="${LL.t('expandTitle')}"></div>
+        <div class="label" title="${LL.t('expandTitle')}">${LL.t('labelOriginal')}</div>
+        <div class="text original"></div>
       </div>
       <div class="actions"><button class="save">${LL.t('saveWord')}</button></div>
+      <div class="tip" role="tooltip" hidden>
+        <span class="tip-reading"></span><span class="tip-meaning"></span><span class="tip-hint">${LL.t('tipSpeak')}</span>
+      </div>
     </div>
   `;
 
   const FAB_LABEL = '訳';
+
+  /** text[from, to)를 노드로. ranges와 겹치는 부분은 <mark class=className>으로 감싼다 */
+  function marked(text, from, to, ranges, className = '') {
+    const nodes = [];
+    let at = from;
+    for (const { start, end } of ranges) {
+      const a = Math.max(start, at);
+      const b = Math.min(end, to);
+      if (a >= b) continue;
+      const mark = document.createElement('mark');
+      mark.className = className;
+      mark.textContent = text.slice(a, b);
+      nodes.push(text.slice(at, a), mark);
+      at = b;
+    }
+    nodes.push(text.slice(at, to));
+    return nodes.filter((n) => n !== '');
+  }
+
+  function span(className, ...children) {
+    const el = document.createElement('span');
+    el.className = className;
+    el.append(...children);
+    return el;
+  }
 
   class UI {
     constructor() {
@@ -107,26 +157,46 @@
       this.originalBox = q('.original-box');
       this.originalEl = q('.original');
       this.saveBtn = q('.save');
+      this.tip = q('.tip');
+      this.tipReading = q('.tip-reading');
+      this.tipMeaning = q('.tip-meaning');
 
       // 콜백 (lookup / main에서 채움)
       this.onFabClick = null;
       this.onSave = null;
       this.onSpeak = null;
       this.onCardLeave = null;
+      this.onWordEnter = null; // 카드 안 문장의 단어 번호와 함께 불린다
+      this.onWordLeave = null;
+      this.onWordClick = null;
 
       this.cardHovered = false;
       this.lastRect = null;
+      this.view = null; // 지금 카드에 그린 문장·원문
+      this.tipAnchor = null; // 풀이를 띄운 단어 <span>과 마우스가 있던 줄
       this.toastTimer = 0;
 
       this.fab.addEventListener('click', () => this.onFabClick?.());
       this.saveBtn.addEventListener('click', () => this.onSave?.());
       q('.speak').addEventListener('click', () => this.onSpeak?.());
-      for (const el of [this.sentenceEl, this.originalEl]) {
-        el.addEventListener('click', () => {
-          el.classList.toggle('expanded');
+      const wordAt = (e) => e.target.closest?.('.w');
+      for (const box of [this.sentenceBox, this.originalBox]) {
+        box.addEventListener('click', (e) => {
+          if (wordAt(e)) return; // 단어를 누르면 발음을 들려준다
+          box.classList.toggle('expanded');
           this.reposition();
         });
       }
+      this.sentenceEl.addEventListener('mouseover', (e) => {
+        const word = wordAt(e);
+        if (word) this.onWordEnter?.(Number(word.dataset.i), e.clientY);
+        else this.onWordLeave?.();
+      });
+      this.sentenceEl.addEventListener('mouseleave', () => this.onWordLeave?.());
+      this.sentenceEl.addEventListener('click', (e) => {
+        const word = wordAt(e);
+        if (word) this.onWordClick?.(Number(word.dataset.i));
+      });
       this.card.addEventListener('mouseenter', () => (this.cardHovered = true));
       this.card.addEventListener('mouseleave', () => {
         this.cardHovered = false;
@@ -178,16 +248,23 @@
       return !this.card.hidden;
     }
 
-    showCard({ word, sentence, wordIndex, original, rect }) {
+    /**
+     * @param {object} o
+     * @param {{start:number,end:number}|null} o.wordRange      문장 안에서 이 단어의 자리
+     * @param {{start:number,end:number}|null} o.originalRange  원문 중 이 문장에 해당하는 부분. 나머지는 접어 둔다
+     */
+    showCard({ word, sentence, wordRange, original, originalRange, rect }) {
+      this.hideTip();
+      this.view = { sentence, wordRange, units: [], original, originalRange };
       this.wordEl.textContent = word;
       this.readingEl.textContent = '';
       this.setMeaning(null);
-      this.renderSentence(sentence, word, wordIndex);
+      this.renderSentence();
       this.sentenceBox.hidden = !sentence || sentence === word;
-      this.originalEl.textContent = original || '';
+      this.markOriginal([]);
       this.originalBox.hidden = !original;
-      this.sentenceEl.classList.remove('expanded');
-      this.originalEl.classList.remove('expanded');
+      this.sentenceBox.classList.remove('expanded');
+      this.originalBox.classList.remove('expanded');
       this.saveBtn.disabled = false;
       this.saveBtn.textContent = LL.t('saveWord');
       this.lastRect = rect;
@@ -213,28 +290,95 @@
     }
 
     hideCard() {
+      this.hideTip();
       this.card.hidden = true;
       this.cardHovered = false;
       this.lastRect = null;
     }
 
-    renderSentence(sentence, word, wordIndex) {
-      this.sentenceEl.replaceChildren();
-      if (!sentence) return;
-      const i = wordIndex >= 0 && sentence.startsWith(word, wordIndex) ? wordIndex : sentence.indexOf(word);
-      if (i < 0) {
-        this.sentenceEl.textContent = sentence;
-        return;
+    /** 문장을 단어별로 호버할 수 있게 나눈다 */
+    setWords(units) {
+      this.view.units = units;
+      this.renderSentence();
+    }
+
+    renderSentence() {
+      const { sentence, wordRange, units } = this.view;
+      const text = sentence || '';
+      const ranges = wordRange ? [wordRange] : [];
+      const nodes = [];
+      let at = 0;
+      units.forEach(({ start, end }, i) => {
+        const word = span('w', ...marked(text, start, end, ranges));
+        word.dataset.i = i;
+        nodes.push(...marked(text, at, start, ranges), word);
+        at = end;
+      });
+      this.sentenceEl.replaceChildren(...nodes, ...marked(text, at, text.length, ranges));
+    }
+
+    /** 원문에서 짝이 되는 자리에 블록을 친다. inner: 카드 안에서 호버한 단어의 짝(풀이와 같은 색) */
+    markOriginal(ranges, { inner = false } = {}) {
+      const { original, originalRange } = this.view;
+      const text = original || '';
+      const { start, end } = originalRange ?? { start: 0, end: text.length };
+      const shifted = ranges.map((r) => ({ start: start + r.start, end: start + r.end }));
+      this.originalEl.replaceChildren(
+        ...(start > 0 ? [span('rest', text.slice(0, start))] : []),
+        ...marked(text, start, end, shifted, inner ? 'on' : ''),
+        ...(end < text.length ? [span('rest', text.slice(end))] : []),
+      );
+    }
+
+    // ── 카드 안 단어 풀이 ────────────────────────────────
+    showTip(index, { reading, y }) {
+      this.hideTip();
+      const el = this.sentenceEl.querySelector(`.w[data-i="${index}"]`);
+      if (!el) return;
+      el.classList.add('on');
+      this.tipAnchor = { el, y };
+      this.tip.hidden = false;
+      this.setTip({ reading, meaning: null });
+    }
+
+    setTip({ reading, meaning }) {
+      if (reading !== undefined) this.tipReading.textContent = reading;
+      if (meaning !== undefined) {
+        this.tipMeaning.textContent = meaning ?? LL.t('meaningLoading');
+        this.tipMeaning.classList.toggle('loading', meaning === null);
       }
-      const mark = document.createElement('mark');
-      mark.textContent = word;
-      this.sentenceEl.append(sentence.slice(0, i), mark, sentence.slice(i + word.length));
+      this.placeTip();
+    }
+
+    hideTip() {
+      this.tipAnchor?.el.classList.remove('on');
+      this.tipAnchor = null;
+      this.tip.hidden = true;
+    }
+
+    /** 단어 바로 위에, 화면 위쪽이 모자라면 아래에. 두 줄에 걸친 단어는 마우스가 있는 줄에 맞춘다 */
+    placeTip() {
+      if (!this.tipAnchor) return;
+      const { el, y } = this.tipAnchor;
+      const rects = [...el.getClientRects()];
+      const rect = rects.find((r) => y >= r.top && y <= r.bottom) ?? rects[0];
+      if (!rect) return;
+      const gap = 5;
+      const margin = 8;
+      const { width, height } = this.tip.getBoundingClientRect();
+      const top = rect.top - gap - height;
+      this.tip.style.left = `${Math.max(margin, Math.min(rect.left, innerWidth - width - margin))}px`;
+      this.tip.style.top = `${top > margin ? top : rect.bottom + gap}px`;
     }
 
     /** 단어 아래에 띄우고, 공간이 없으면 위로. 좌우는 화면 안으로 clamp */
     reposition() {
       const rect = this.lastRect;
       if (!rect || this.card.hidden) return;
+      for (const [box, el] of [[this.sentenceBox, this.sentenceEl], [this.originalBox, this.originalEl]]) {
+        const folded = el.scrollHeight > el.clientHeight + 1 || !!el.querySelector('.rest');
+        box.classList.toggle('more', folded || box.classList.contains('expanded'));
+      }
       const margin = 8;
       const { width, height } = this.card.getBoundingClientRect();
       let top = rect.bottom + margin;
@@ -244,6 +388,7 @@
       const left = Math.min(Math.max(margin, rect.left), innerWidth - width - margin);
       this.card.style.left = `${Math.max(margin, left)}px`;
       this.card.style.top = `${Math.max(margin, top)}px`;
+      this.placeTip();
     }
   }
 

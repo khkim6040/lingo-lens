@@ -28,6 +28,7 @@
       "js": [
         "src/shared/settings.js",
         "src/content/engine.js",
+        "src/content/aligner.js",
         "src/content/ui.js",
         "src/content/page-translator.js",
         "src/content/lookup.js",

@@ -16,6 +16,7 @@
   "labelSentence": { "message": "문장" },
   "labelOriginal": { "message": "원문" },
   "expandTitle": { "message": "클릭해서 펼치기" },
+  "tipSpeak": { "message": "클릭: 발음" },
   "saveWord": { "message": "☆ 단어장에 저장" },
   "saved": { "message": "★ 저장됨" },
   "meaningLoading": { "message": "뜻 불러오는 중…" },
