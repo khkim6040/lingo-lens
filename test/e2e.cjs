@@ -264,7 +264,8 @@ const check = async (name, fn) => {
 
   // ── 제목 단어의 한자 한 글자 ─────────────────────────
   const kanji = (i) => page.locator('lingo-lens-root .word .k').nth(i);
-  const hoverKanji = async (i) => {
+  /** 제목의 i번째 한자에 호버. at: 단어 안에서의 자리(4時의 時는 0번째 한자이고 1번째 글자) */
+  const hoverKanji = async (i, at = i) => {
     const box = await kanji(i).boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
     await page.waitForFunction(
@@ -272,7 +273,7 @@ const check = async (name, fn) => {
         const root = document.querySelector('lingo-lens-root').shadowRoot;
         return root.querySelector('.k.on')?.dataset.i === String(n) && root.querySelector('.tip-detail').textContent;
       },
-      i,
+      at,
       { timeout: 5000 },
     );
   };
@@ -331,7 +332,7 @@ const check = async (name, fn) => {
       assert.equal((await tipText()).reading, reading);
     }
     await page.screenshot({ path: `${OUT}/card-number.png` });
-    await hoverKanji(0);
+    await hoverKanji(0, 1);
     assert.equal((await tipText()).reading, 'じ');
     await closeCard();
     await page.evaluate(() => document.querySelector('#num').remove());
