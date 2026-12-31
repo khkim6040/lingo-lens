@@ -1,4 +1,4 @@
-// 원문 짝 찾기(aligner.js)와 일본어 단어 나누기(background.js)를 브라우저 없이 확인한다. 실행: node test/aligner.cjs
+// 원문 짝 찾기(aligner.js)와 일본어 단어·한자 나누기(background.js)를 브라우저 없이 확인한다. 실행: node test/aligner.cjs
 // 번역기는 align-cases.cjs의 값으로 흉내낸다. 실제 번역에서 얼마나 맞는지는 Chrome에서 직접 봐야 한다.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -183,6 +183,25 @@ const splitWords = (text, lang) =>
     // 번역이 앞의 두 문장을 하나로 합친 경우
     assert.equal(pairOf(ko, '雨が止み、私たちは再び歩いた。道はまだ濡れていた。', '濡れて'), '길은 아직 젖어 있었다.');
     assert.equal(pairOf('오늘의 날씨', '今日の天気', '天気'), '오늘의 날씨');
+  });
+
+  await check('한자별 읽기: 연탁·촉음·오쿠리가나는 맞추고, 나눌 수 없는 읽기는 비움', async () => {
+    const split = async (word) => (await send({ type: 'LL_UNITS', text: word })).flatMap((u) => [...u.chars]).join('|');
+    const expected = {
+      紅葉: 'こう|よう', 友達: 'とも|だち', 学校: 'がっ|こう', 散歩: 'さん|ぽ', 切手: 'きっ|て', 受付: 'うけ|つけ',
+      人々: 'ひと|びと', 日本語: 'に|ほん|ご', 引き下げる: 'ひ|き|さ|げ|る', 歩いて: 'ある|い|',
+      今日: '|', 大人: '|', 眼鏡: '|', 今年: '|',
+    };
+    for (const [word, parts] of Object.entries(expected)) assert.equal(await split(word), parts, word);
+  });
+
+  await check('한자 풀이: 음독·훈독·훈음, 신자체도 훈음이 나옴', async () => {
+    const ask = (word, at, lang = 'ja') => send({ type: 'LL_KANJI', word, at, lang });
+    assert.deepEqual({ ...(await ask('紅葉', 0)) }, { on: 'コウ ク', kun: 'べに くれない あか.い', hunum: '붉을 홍' });
+    assert.equal((await ask('図書館', 0)).hunum, '그림 도'); // 圖
+    assert.equal((await ask('飲む', 0)).hunum, '마실 음'); // 飮
+    assert.equal((await ask('葉', 0)).hunum, '잎·세대·성씨 엽'); // '섭'보다 주된 음이 먼저
+    assert.equal((await ask('银行', 1, 'zh')).reading, 'háng');
   });
 
   console.log(results.join('\n'));
