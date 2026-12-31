@@ -37,6 +37,8 @@
     }
     .head { display: flex; align-items: center; gap: 8px; }
     .word { font-size: 18px; font-weight: 700; color: #fff; word-break: break-word; }
+    .k { cursor: pointer; border-radius: 3px; text-decoration: underline dotted #6b7280 1px; text-underline-offset: 4px; }
+    .k.on { background: #4f46e5; box-shadow: 0 0 0 1px #4f46e5; text-decoration: none; }
     .reading { font-size: 13px; color: #9ca3af; word-break: break-word; }
     .speak {
       margin-left: auto; border: none; background: transparent; color: #9ca3af; cursor: pointer;
@@ -63,7 +65,7 @@
     .w.on, mark.on { background: #4f46e5; color: #fff; box-shadow: 0 0 0 1px #4f46e5; }
     .w.on mark { background: none; color: inherit; box-shadow: none; }
 
-    /* 카드 안 단어의 풀이. 윗줄 단어로 옮겨 가는 마우스를 막지 않도록 클릭·호버를 통과시킨다 */
+    /* 카드 안 단어·한자의 풀이. 윗줄 단어로 옮겨 가는 마우스를 막지 않도록 클릭·호버를 통과시킨다 */
     .tip {
       position: fixed; left: 0; top: 0; width: max-content; max-width: 260px; padding: 5px 9px; border-radius: 8px;
       background: #f9fafb; color: #111827; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.45);
@@ -74,6 +76,8 @@
     .tip-meaning { font-weight: 700; }
     .tip-meaning.loading { font-weight: 400; color: #6b7280; }
     .tip-hint { margin-left: 8px; font-size: 10px; color: #6b7280; white-space: nowrap; }
+    .tip-detail { margin-top: 2px; font-size: 12px; color: #374151; }
+    .tip-detail:empty { display: none; }
     .actions { margin-top: 10px; display: flex; justify-content: flex-end; }
     .save {
       border: 1px solid #374151; background: #1f2937; color: #e5e7eb; border-radius: 8px;
@@ -105,6 +109,7 @@
       <div class="actions"><button class="save">${LL.t('saveWord')}</button></div>
       <div class="tip" role="tooltip" hidden>
         <span class="tip-reading"></span><span class="tip-meaning"></span><span class="tip-hint">${LL.t('tipSpeak')}</span>
+        <div class="tip-detail"></div>
       </div>
     </div>
   `;
@@ -160,15 +165,17 @@
       this.tip = q('.tip');
       this.tipReading = q('.tip-reading');
       this.tipMeaning = q('.tip-meaning');
+      this.tipDetail = q('.tip-detail');
 
       // 콜백 (lookup / main에서 채움)
       this.onFabClick = null;
       this.onSave = null;
       this.onSpeak = null;
       this.onCardLeave = null;
-      this.onWordEnter = null; // 카드 안 문장의 단어 번호와 함께 불린다
-      this.onWordLeave = null;
-      this.onWordClick = null;
+      // 카드 안에서 풀이를 볼 수 있는 조각에 마우스가 들고 날 때. kind: 'word'(문장 속 단어) | 'kanji'(제목 단어의 한자)
+      this.onPartEnter = null; // (kind, index, y)
+      this.onPartLeave = null;
+      this.onPartClick = null; // (kind, index)
 
       this.cardHovered = false;
       this.lastRect = null;
@@ -179,24 +186,26 @@
       this.fab.addEventListener('click', () => this.onFabClick?.());
       this.saveBtn.addEventListener('click', () => this.onSave?.());
       q('.speak').addEventListener('click', () => this.onSpeak?.());
-      const wordAt = (e) => e.target.closest?.('.w');
+      const partAt = (e) => e.target.closest?.('.w, .k');
       for (const box of [this.sentenceBox, this.originalBox]) {
         box.addEventListener('click', (e) => {
-          if (wordAt(e)) return; // 단어를 누르면 발음을 들려준다
+          if (partAt(e)) return; // 단어를 누르면 발음을 들려준다
           box.classList.toggle('expanded');
           this.reposition();
         });
       }
-      this.sentenceEl.addEventListener('mouseover', (e) => {
-        const word = wordAt(e);
-        if (word) this.onWordEnter?.(Number(word.dataset.i), e.clientY);
-        else this.onWordLeave?.();
-      });
-      this.sentenceEl.addEventListener('mouseleave', () => this.onWordLeave?.());
-      this.sentenceEl.addEventListener('click', (e) => {
-        const word = wordAt(e);
-        if (word) this.onWordClick?.(Number(word.dataset.i));
-      });
+      for (const [el, kind] of [[this.sentenceEl, 'word'], [this.wordEl, 'kanji']]) {
+        el.addEventListener('mouseover', (e) => {
+          const part = partAt(e);
+          if (part) this.onPartEnter?.(kind, Number(part.dataset.i), e.clientY);
+          else this.onPartLeave?.();
+        });
+        el.addEventListener('mouseleave', () => this.onPartLeave?.());
+        el.addEventListener('click', (e) => {
+          const part = partAt(e);
+          if (part) this.onPartClick?.(kind, Number(part.dataset.i));
+        });
+      }
       this.card.addEventListener('mouseenter', () => (this.cardHovered = true));
       this.card.addEventListener('mouseleave', () => {
         this.cardHovered = false;
@@ -256,7 +265,7 @@
     showCard({ word, sentence, wordRange, original, originalRange, rect }) {
       this.hideTip();
       this.view = { sentence, wordRange, units: [], original, originalRange };
-      this.wordEl.textContent = word;
+      this.renderWord(word);
       this.readingEl.textContent = '';
       this.setMeaning(null);
       this.renderSentence();
@@ -296,6 +305,18 @@
       this.lastRect = null;
     }
 
+    /** 제목 단어의 한자는 한 글자씩 호버할 수 있다. 번호는 단어 안에서 몇 번째 글자인지 */
+    renderWord(word) {
+      this.wordEl.replaceChildren(
+        ...[...word].map((ch, i) => {
+          if (!/\p{sc=Han}/u.test(ch)) return ch;
+          const el = span('k', ch);
+          el.dataset.i = i;
+          return el;
+        }),
+      );
+    }
+
     /** 문장을 단어별로 호버할 수 있게 나눈다 */
     setWords(units) {
       this.view.units = units;
@@ -330,19 +351,22 @@
       );
     }
 
-    // ── 카드 안 단어 풀이 ────────────────────────────────
-    showTip(index, { reading, y }) {
+    // ── 카드 안 단어·한자 풀이 ───────────────────────────
+    showTip(kind, index, { reading, y }) {
       this.hideTip();
-      const el = this.sentenceEl.querySelector(`.w[data-i="${index}"]`);
+      const box = kind === 'kanji' ? this.wordEl : this.sentenceEl;
+      const el = box.querySelector(`[data-i="${index}"]`);
       if (!el) return;
       el.classList.add('on');
       this.tipAnchor = { el, y };
       this.tip.hidden = false;
-      this.setTip({ reading, meaning: null });
+      this.setTip({ reading, meaning: null, detail: '' });
     }
 
-    setTip({ reading, meaning }) {
+    /** detail: 한자의 음독·훈독 목록 */
+    setTip({ reading, meaning, detail }) {
       if (reading !== undefined) this.tipReading.textContent = reading;
+      if (detail !== undefined) this.tipDetail.textContent = detail;
       if (meaning !== undefined) {
         this.tipMeaning.textContent = meaning ?? LL.t('meaningLoading');
         this.tipMeaning.classList.toggle('loading', meaning === null);

@@ -156,3 +156,11 @@ input[type='number'],
   color: #6366f1;
   text-decoration: none;
 }
+footer {
+  margin-top: 12px;
+  font-size: 10px;
+  color: #9ca3af;
+}
+footer a {
+  color: inherit;
+}
