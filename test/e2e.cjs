@@ -238,6 +238,46 @@ const check = async (name, fn) => {
     await closeCard();
   });
 
+  await check('풀이와 블록이 바뀌어도 카드 안 글자가 움직이지 않음 (두 줄 문장)', async () => {
+    const layout = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('lingo-lens-root').shadowRoot;
+        const rects = (el) => [...el.getClientRects()].map((r) => [r.left, r.top, r.width, r.height].map(Math.round));
+        return { card: rects(root.querySelector('.card')), words: [...root.querySelectorAll('.w')].map(rects), original: rects(root.querySelector('.original')) };
+      });
+    await hoverPageWord('#p5', '紅葉');
+    await originalMarks('단풍이');
+    const before = await layout();
+    await page.screenshot({ path: `${OUT}/card-page-word.png` });
+    for (const [word, mark] of [['桜', '*벚꽃이'], ['美しいです', '*아름답습니다'], ['紅葉', '*단풍이']]) {
+      await hoverCardWord(word);
+      await originalMarks(mark);
+      assert.deepEqual(await layout(), before, `${word}에서 배치가 바뀜`);
+      if (word === '桜') await page.screenshot({ path: `${OUT}/card-inner-word.png` });
+    }
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '紅葉');
+    await closeCard();
+  });
+
+  await check('화면 오른쪽 끝에서도 카드와 풀이가 잘리지 않음', async () => {
+    await page.evaluate(() => (document.querySelector('#p5').style.marginLeft = '520px'));
+    await hoverPageWord('#p5', '桜');
+    await originalMarks('벚꽃이');
+    for (const word of ['紅葉', '美しいです', '春']) {
+      await hoverCardWord(word);
+      await page.waitForFunction(
+        (w) => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.w.on')?.textContent === w,
+        word,
+      );
+      for (const box of [await card.boundingBox(), await tip.boundingBox()]) {
+        assert.ok(box.x >= 0 && box.x + box.width <= 1000 && box.y >= 0 && box.y + box.height <= 760, `${word}: ${JSON.stringify(box)}`);
+      }
+      if (word === '美しいです') await page.screenshot({ path: `${OUT}/card-right-edge.png` });
+    }
+    await closeCard();
+    await page.evaluate(() => (document.querySelector('#p5').style.marginLeft = ''));
+  });
+
   await check('짝이 확실하지 않으면 원문에 표시하지 않음', async () => {
     await hoverPageWord('#p3', '詳');
     await page.locator('lingo-lens-root .sentence .w').first().waitFor();
