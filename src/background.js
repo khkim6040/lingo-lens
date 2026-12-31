@@ -54,6 +54,8 @@ function tokensOf(tokenizer, text) {
   const isComma = (t, next) => /^[,，]$/.test(t?.surface_form) && /^[0-9０-９]{3}$/.test(next?.surface_form); // 1,000
   const tokens = tokenizer.tokenize(text);
   const hiragana = (t) => toHiragana(t.reading ?? t.surface_form);
+  // 回戦처럼 단위로 실린 말만 回 + 戦으로 나눠 읽게 한다. 個人·階層은 個·階로 시작해도 단위가 아니다
+  const counterReading = (t) => (t.pos_detail_2 === '助数詞' ? hiragana(t) : '');
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
@@ -61,7 +63,7 @@ function tokensOf(tokenizer, text) {
     const prev = out.at(-1)?.surface_form ?? '';
     const read = READINGS[t.surface_form] ?? hiragana(t);
     // 사전은 何月·何号의 何을 なに로 읽는다. 뒤가 단위면 숫자처럼 なん으로
-    const counted = t.surface_form === '何' && tokens[i + 1] && LL.jaNumbers.read('何', next, { dictionaryReading: hiragana(tokens[i + 1]) });
+    const counted = t.surface_form === '何' && tokens[i + 1] && LL.jaNumbers.read('何', next, { dictionaryReading: counterReading(tokens[i + 1]) });
     if ((!isNumber(t) && !counted) || (/^[.．]$/.test(prev) && isNumber(out.at(-2)))) { // 3.5倍의 5는 숫자의 시작이 아니다
       const allDay = t.surface_form === '中' && /^[日晩]$/.test(prev) && /^[一1１]$/.test(out.at(-2)?.surface_form);
       const fixed =
@@ -88,9 +90,10 @@ function tokensOf(tokenizer, text) {
     const both =
       (enough && ['じゅう', 'ぶん']) ||
       (fraction && [fraction[0], 'ぶんの']) ||
-      (counter && LL.jaNumbers.read(number, minutesOf ? '分' : counter.surface_form, { ...context, dictionaryReading: hiragana(counter) }));
+      (counter && LL.jaNumbers.read(number, minutesOf ? '分' : counter.surface_form, { ...context, dictionaryReading: counterReading(counter) }));
     const alone = !both && (isNumerator || !/[0-9０-９]/.test(number)) && LL.jaNumbers.read(number);
     if (both) {
+      if (counter.surface_form === '階' && tokens[end + 1]?.surface_form === '級') both[1] = 'かい'; // 3階級은 さんかいきゅう
       const unit = { ...counter, pos_detail_1: '接尾', read: both[1], fraction: !!fraction };
       out.push({ ...t, pos: '名詞', pos_detail_1: '数', surface_form: number, read: both[0] }, minutesOf ? { ...unit, surface_form: '分' } : unit);
       if (minutesOf) out.push({ ...counter, surface_form: counter.surface_form[1], pos: '助詞', pos_detail_1: '連体化', read: 'の' });
