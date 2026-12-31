@@ -42,6 +42,7 @@ const check = async (name, fn) => {
   const card = page.locator('lingo-lens-root .card');
   const toast = page.locator('lingo-lens-root .toast');
   await fab.waitFor();
+  page.on('console', (m) => console.log('CONSOLE', m.type(), m.text())); // TEMP
 
   // Playwright의 evaluate/locator 호출은 userGesture로 실행돼 프레임에 '일시적 활성화'(약 5초)를 남긴다.
   // 실제 팝업→탭 메시지처럼 활성화가 없는 상태를 만들려면 그 시간이 지나길 기다린다.
@@ -164,15 +165,16 @@ const check = async (name, fn) => {
   const tip = page.locator('lingo-lens-root .tip');
   const cardWord = (text) => page.locator('lingo-lens-root .sentence .w', { hasText: new RegExp(`^${text}$`) });
   /** 원문에 친 블록들의 글자. '|'로 잇고, 카드 안 단어의 짝이면 앞에 '*'를 붙인다 */
-  const originalMarks = (expected) =>
-    page.waitForFunction(
-      (want) => {
+  const originalMarks = async (expected) => {
+    const read = () =>
+      page.evaluate(() => {
         const marks = document.querySelector('lingo-lens-root').shadowRoot.querySelectorAll('.original mark');
-        return [...marks].map((m) => (m.className === 'on' ? '*' : '') + m.textContent).join('|') === want;
-      },
-      expected,
-      { timeout: 5000 },
-    );
+        return [...marks].map((m) => (m.className === 'on' ? '*' : '') + m.textContent).join('|');
+      });
+    let got = await read();
+    for (const until = Date.now() + 5000; got !== expected && Date.now() < until; got = await read()) await page.waitForTimeout(50);
+    assert.equal(got, expected);
+  };
   const hoverPageWord = async (selector, word) => {
     const pt = await centerOf(page, selector, word);
     await page.mouse.move(pt.x, pt.y, { steps: 4 });
