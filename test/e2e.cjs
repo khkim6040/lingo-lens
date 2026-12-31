@@ -160,6 +160,92 @@ const check = async (name, fn) => {
     await card.waitFor({ state: 'hidden', timeout: 2000 });
   });
 
+  // ── 카드 안 문장: 단어별 풀이와 원문 짝 ─────────────
+  const tip = page.locator('lingo-lens-root .tip');
+  const cardWord = (text) => page.locator('lingo-lens-root .sentence .w', { hasText: new RegExp(`^${text}$`) });
+  /** 원문에 친 블록들의 글자. '|'로 잇고, 카드 안 단어의 짝이면 앞에 '*'를 붙인다 */
+  const originalMarks = (expected) =>
+    page.waitForFunction(
+      (want) => {
+        const marks = document.querySelector('lingo-lens-root').shadowRoot.querySelectorAll('.original mark');
+        return [...marks].map((m) => (m.className === 'on' ? '*' : '') + m.textContent).join('|') === want;
+      },
+      expected,
+      { timeout: 5000 },
+    );
+  const hoverPageWord = async (selector, word) => {
+    const pt = await centerOf(page, selector, word);
+    await page.mouse.move(pt.x, pt.y, { steps: 4 });
+    await card.waitFor({ state: 'visible', timeout: 3000 });
+  };
+  const hoverCardWord = async (word) => {
+    const box = await cardWord(word).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+  };
+  const closeCard = async () => {
+    await page.mouse.move(950, 700, { steps: 3 });
+    await card.waitFor({ state: 'hidden', timeout: 2000 });
+  };
+
+  await check('호버한 단어의 짝을 원문에 표시 (公園 → 공원에서)', async () => {
+    await hoverPageWord('#p2', '公園');
+    await originalMarks('공원에서');
+    assert.equal(await page.locator('lingo-lens-root .original').textContent(), '저는 공원에서 친구와 산책했습니다.');
+  });
+
+  await check('카드 문장 속 단어에 호버 → 읽기·뜻과 그 단어의 원문 짝', async () => {
+    await hoverCardWord('友達');
+    await tip.waitFor({ state: 'visible', timeout: 2000 });
+    await page.waitForFunction(() => {
+      const root = document.querySelector('lingo-lens-root').shadowRoot;
+      return root.querySelector('.tip-reading').textContent === 'ともだち' && root.querySelector('.tip-meaning').textContent === '친구';
+    });
+    await originalMarks('*친구와');
+    assert.equal(await page.locator('lingo-lens-root .word').textContent(), '公園'); // 카드의 주인공은 그대로
+    // 풀이는 단어를 가리지 않고 화면 안에 있다
+    const [t, w] = [await tip.boundingBox(), await cardWord('友達').boundingBox()];
+    assert.ok(t.y + t.height <= w.y || t.y >= w.y + w.height, 'tip covers the word');
+    assert.ok(t.x >= 0 && t.x + t.width <= 1000, 'tip outside viewport');
+    await page.screenshot({ path: `${OUT}/card-word.png` });
+  });
+
+  await check('뜻이 안 맞으면 어절 번역으로(私 → 저는), する는 앞말의 짝으로', async () => {
+    await hoverCardWord('私');
+    await originalMarks('*저는');
+    await hoverCardWord('しました');
+    await originalMarks('*산책했습니다');
+  });
+
+  await check('문장에서 벗어나면 풀이가 닫히고 처음 단어의 짝으로 돌아옴', async () => {
+    const box = await page.locator('lingo-lens-root .word').boundingBox();
+    await page.mouse.move(box.x + 4, box.y + 4, { steps: 4 });
+    await tip.waitFor({ state: 'hidden', timeout: 2000 });
+    await originalMarks('공원에서');
+    await closeCard();
+  });
+
+  await check('여러 문장이면 해당하는 원문 문장만 보이고 누르면 전체', async () => {
+    await hoverPageWord('#p4', '歩');
+    await originalMarks('걸었습니다');
+    const rest = page.locator('lingo-lens-root .original .rest');
+    assert.equal((await rest.textContent()).trim(), '비가 그쳤습니다.');
+    assert.equal(await rest.isVisible(), false);
+    const box = await page.locator('lingo-lens-root .original').boundingBox();
+    await page.mouse.move(box.x + 5, box.y + 5, { steps: 4 });
+    await page.mouse.down();
+    await page.mouse.up();
+    assert.equal(await rest.isVisible(), true);
+    await closeCard();
+  });
+
+  await check('짝이 확실하지 않으면 원문에 표시하지 않음', async () => {
+    await hoverPageWord('#p3', '詳');
+    await page.locator('lingo-lens-root .sentence .w').first().waitFor();
+    await page.waitForTimeout(600);
+    await originalMarks('');
+    await closeCard();
+  });
+
   await check('가나만 있는 단어는 읽기 없음, 중국어는 병음', async () => {
     const pt = await centerOf(page, '#link', 'こちら');
     await page.mouse.move(pt.x, pt.y, { steps: 4 });
@@ -173,6 +259,9 @@ const check = async (name, fn) => {
     assert.equal(await sw.evaluate(() => reading('学习', 'zh')), 'xué xí');
     assert.equal(await sw.evaluate(() => reading('學習', 'zh-Hant')), 'xué xí');
     assert.equal(await sw.evaluate(() => reading('食べた', 'ja')), 'たべた');
+    // 문장째 나누면 활용형이 붙어 있고 읽기가 문맥을 따른다
+    const split = (text) => sw.evaluate(async (t) => (await units(t)).map((u) => `${t.slice(u.start, u.end)}:${u.reading}`), text);
+    assert.deepEqual(await split('4月に歩いていました。'), ['4月:4がつ', 'に:に', '歩いて:あるいて', 'いました:いました']);
   });
 
   await check('드래그 선택 → 구절 뜻 카드', async () => {
@@ -266,6 +355,12 @@ const check = async (name, fn) => {
       () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.meaning').textContent === '창문',
     );
     assert.equal(await ja.locator('lingo-lens-root .original-box').isVisible(), false);
+    // 읽기 모드에도 카드 안 단어 풀이는 나온다
+    const word = await ja.locator('lingo-lens-root .sentence .w', { hasText: '猫' }).boundingBox();
+    await ja.mouse.move(word.x + word.width / 2, word.y + word.height / 2, { steps: 6 });
+    await ja.waitForFunction(
+      () => document.querySelector('lingo-lens-root').shadowRoot.querySelector('.tip-meaning').textContent === '고양이',
+    );
     await ja.locator('lingo-lens-root .save').click();
     await ja.screenshot({ path: `${OUT}/reading-mode.png` });
   });
