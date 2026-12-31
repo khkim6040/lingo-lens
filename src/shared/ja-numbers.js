@@ -58,7 +58,7 @@
     geminate(number, /(いち|はち|じゅう)$/), NASAL.test(number) && voiced ? voiced : reading,
   ], {
     歳: 'さい', 才: 'さい', 冊: 'さつ', 週間: 'しゅうかん', 足: 'そく', 着: 'ちゃく', 点: 'てん', 頭: 'とう', 通: 'つう',
-    体: 'たい', 社: 'しゃ', 丁目: 'ちょうめ', 世紀: 'せいき',
+    体: 'たい', 社: 'しゃ', 丁目: 'ちょうめ', 世紀: 'せいき', 種類: 'しゅるい',
   });
   COUNTERS.足.voiced = 'ぞく';
   // いっぽん, さんぼん, ろっぽん. さん·なん 뒤가 탁음인지 반탁음인지는 단위마다 다르다
@@ -74,9 +74,10 @@
   }).forEach(([counter, voiced]) => (COUNTERS[counter].voiced = voiced));
   // 하나·둘을 ひと·ふた로 센다: ひとばん
   define((number, reading, _, n) => (n === 1 || n === 2 ? [n === 1 ? 'ひと' : 'ふた', reading] : null), {
-    晩: 'ばん', 箱: 'はこ', 皿: 'さら', 袋: 'ふくろ', 粒: 'つぶ', 切れ: 'きれ', 通り: 'とおり',
+    晩: 'ばん', 箱: 'はこ', 皿: 'さら', 袋: 'ふくろ', 粒: 'つぶ', 切れ: 'きれ',
   });
   // 저마다 다른 것
+  define((number, reading, _, n) => (n === 1 || n === 2 ? [n === 1 ? 'ひと' : 'ふた', reading] : [geminate(number, /じゅう$/), reading]), { 通り: 'とおり' });
   define((number, reading, _, n) => {
     if (n === 1) return ['ひと', 'り'];
     if (n === 2) return ['ふた', 'り'];
@@ -87,18 +88,19 @@
     return [n < 32 ? number.replace(/なな$/, 'しち').replace(/きゅう$/, 'く') : number, reading];
   }, { 日: 'にち', 日間: 'にちかん' });
   define((number, reading, _, n) => {
+    if (number === 'なん') return [number, reading];
     if (!(n >= 1 && n <= 12)) return null;
     return [{ 4: 'し', 7: 'しち', 9: 'く' }[n] ?? number, reading];
   }, { 月: 'がつ' });
 
   /** 앞뒤를 봐야 하거나 숫자와 단위로 나눌 수 없는 것 */
-  function special(n, number, counter, { afterMonth, inRange }) {
+  function special(n, number, counter, { afterMonth, inRange, attached }) {
     if (inRange && /^日/.test(counter)) return null; // 2、3日은 にさんにち, 3、4日은 さんよっか. 규칙이 없어 사전에 맡긴다
     if (inRange && counter === '人' && n <= 2) return [spell(n), 'にん']; // 1、2人
     if (n === 1 && counter === '日' && afterMonth) return ['ついたち', ''];
     if (n === 2 && counter === '人組') return ['ふた', 'りぐみ'];
     if (n === 1 && counter === '人組') return null;
-    if (n === 20 && (counter === '歳' || counter === '才')) return ['はたち', ''];
+    if (n === 20 && !attached && (counter === '歳' || counter === '才')) return ['はたち', ''];
     if (n === 0) return counter === '時' ? ['れい', 'じ'] : null;
     if (number === '数' && counter === '日') return ['すう', 'じつ'];
     if (number === '数' && counter === '日間') return ['すう', 'じつかん'];
@@ -113,8 +115,8 @@
     const s = halfWidth(text);
     if (/^\d+$/.test(s)) return Number(s);
     if (/^[〇一二三四五六七八九]+$/.test(s)) {
-      // 四五人(네댓 명)은 45가 아니다. 자릿수만 늘어놓은 숫자는 한 자리이거나 연도처럼 네 자리일 때만 읽는다
-      return s.length === 1 || s.length === 4 ? Number([...s].map((c) => KANJI_DIGITS.indexOf(c)).join('')) : NaN;
+      // 四五人(네댓 명)은 45가 아니다. 자릿수만 늘어놓은 숫자는 한 자리이거나, 연도처럼 네 자리이거나, 二〇日처럼 〇이 있을 때만 읽는다
+      return s.length === 1 || s.length === 4 || s.includes('〇') ? Number([...s].map((c) => KANJI_DIGITS.indexOf(c)).join('')) : NaN;
     }
     let total = 0;
     let section = 0;
@@ -147,7 +149,7 @@
       if (!four) continue;
       const [thousands, hundreds, tens, ones] = [1000, 100, 10, 1].map((d) => Math.floor(four / d) % 10);
       let read = '';
-      if (thousands) read += { 1: unit ? 'いっせん' : 'せん', 3: 'さんぜん', 8: 'はっせん' }[thousands] ?? `${DIGITS[thousands]}せん`;
+      if (thousands) read += { 1: unit && four === 1000 ? 'いっせん' : 'せん', 3: 'さんぜん', 8: 'はっせん' }[thousands] ?? `${DIGITS[thousands]}せん`;
       if (hundreds) read += { 1: 'ひゃく', 3: 'さんびゃく', 6: 'ろっぴゃく', 8: 'はっぴゃく' }[hundreds] ?? `${DIGITS[hundreds]}ひゃく`;
       if (tens) read += tens === 1 ? 'じゅう' : `${DIGITS[tens]}じゅう`;
       read += DIGITS[ones];
@@ -158,25 +160,49 @@
 
   const UNCOUNTED = { 何: 'なん', 何十: 'なんじゅう', 何百: 'なんびゃく', 何千: 'なんぜん', 何万: 'なんまん', 数: 'すう' };
 
+  /** 千은 적힌 대로 읽는다: 千円 せんえん, 一千円 いっせんえん, 千万円 せんまんえん, 1000万円 いっせんまんえん */
+  function spellAsWritten(text, n) {
+    if (/^千/.test(text)) return spell(n).replace(/^いっせん/, 'せん');
+    if (/^[一1１]千/.test(text)) return spell(n).replace(/^せん/, 'いっせん');
+    return spell(n);
+  }
+
+  /** 아는 단위에 다른 말이 붙은 단위를 나눈다: 回戦(かいせん) → [回, せん]. 分目(ふんめ)·人月(にんげつ)은 규칙이 달라 뺀다 */
+  function splitCounter(counter, dictionaryReading) {
+    for (let i = counter.length - 1; i > 0; i--) {
+      const head = counter.slice(0, i);
+      const known = /^[分人]$/.test(head) ? null : COUNTERS[head];
+      if (known && dictionaryReading.startsWith(known.reading)) return [head, dictionaryReading.slice(known.reading.length)];
+    }
+    return null;
+  }
+
   /**
    * 숫자 + 단위의 읽기를 [숫자, 단위]로. 바꿀 것이 없거나 모르는 단위면 null.
    * afterMonth: 앞이 달 이름(一月一日 → ついたち), inRange: 앞이 '1、'나 '1〜'(1、2人은 いちににん)
+   * dictionaryReading: 단위의 사전 읽기. 표에 없는 歳児·号室 같은 단위를 나눠 읽을 때 쓴다. 이때 attached(二十歳児는 はたち가 아니다)
    */
-  function read(number, counter = '', { afterMonth = false, inRange = false } = {}) {
+  function read(number, counter = '', { afterMonth = false, inRange = false, dictionaryReading = '', attached = false } = {}) {
     const n = parse(number);
-    const spelled = UNCOUNTED[number] ?? (n <= 9999e12 ? spell(n) : null);
+    const spelled = UNCOUNTED[number] ?? (n <= 9999e12 ? spellAsWritten(number, n) : null);
     if (!spelled) return null;
     if (!counter) return [spelled, ''];
-    const known = special(n, number, counter, { afterMonth, inRange });
+    if (!COUNTERS[counter]) {
+      const [head, tail] = splitCounter(counter, dictionaryReading) ?? [];
+      const joined = head && read(number, head, { afterMonth, inRange, attached: true });
+      return joined ? [joined[0], joined[1] + tail] : null;
+    }
+    const known = special(n, number, counter, { afterMonth, inRange, attached });
     if (known !== undefined) return known;
-    const { rule, reading, ...options } = COUNTERS[counter] ?? {};
-    return rule ? rule(spelled, reading, options, n) : null;
+    const { rule, reading, ...options } = COUNTERS[counter];
+    return rule(spelled, reading, options, n);
   }
 
   // ── 페이지에서 숫자와 단위를 한 단어로 ──────────────────
   const longestFirst = Object.keys(COUNTERS).sort((a, b) => b.length - a.length);
-  const NUMBER_WORD = new RegExp(
-    `(?<![0-9０-９.．,，〇一二三四五六七八九十百千万億兆])(?:[0-9０-９]+(?:[,，][0-9０-９]{3})*(?:[百千万億兆][0-9０-９]*)*|[〇一二三四五六七八九十百千万億兆]+|何)(?:${longestFirst.join('|')})`,
+  const NUMBER = '(?:[0-9０-９]+(?:[,，][0-9０-９]{3})*(?:[百千万億兆][0-9０-９]*)*|[〇一二三四五六七八九十百千万億兆]+|何)';
+  const NUMBER_WORD = new RegExp( // 三分の一도 한 단어로 본다
+    `(?<![0-9０-９.．,，〇一二三四五六七八九十百千万億兆])${NUMBER}(?:分[のノ]${NUMBER}|${longestFirst.join('|')})`,
     'g',
   );
   const AFTER_COUNTER = /^[に前後目頃半用]/; // Intl.Segmenter는 四時に를 四|時に, 3日後를 3|日後로 나눈다

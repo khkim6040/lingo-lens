@@ -40,7 +40,10 @@ async function reading(word, lang, { text = '', at = 0 } = {}) {
 // ── 사전의 읽기 고치기 ─────────────────────────────────────────────────
 // 日本은 사전에 にっぽん으로 있다. 둘 다 맞지만 日本語·日本酒처럼 흔한 쪽으로 맞춘다. 何時는 いつ, 何分은 なにぶん으로 있다
 const READINGS = { 日本: 'にほん', 日本人: 'にほんじん', 東日本: 'ひがしにほん', 何時: 'なんじ', 何分: 'なんぷん' };
-const MINUTES = /^(前|後|間|以|ほど|くらい|ぐらい|ごろ|頃|過ぎ|すぎ|おき)/; // 十分後는 じゅっぷんご, 十分です는 じゅうぶんです
+// 한자로 쓴 十分은 じゅうぶん(충분히)이 흔하다. 앞뒤에 시간이라는 단서가 있을 때만 じゅっぷん으로 읽는다: 九時十分, 十分後, 十分かかる
+const isTenMinutes = (prev, next) =>
+  /^(時|約|およそ|あと|わずか|たった|徒歩)$/.test(prev) || /^(前|後|間|以内|ほど|くらい|ぐらい|ごろ|頃|おき|置き|足らず|かか|掛か)/.test(next);
+const WHAT_NAMES = /^(曜日|学期|学年)$/; // 何曜日는 なにようび가 아니라 なんようび
 
 /**
  * 형태소에 고친 읽기(read)를 붙인다. 사전은 一/イチ + 人/ニン처럼 숫자와 단위를 나눠 읽으므로,
@@ -50,16 +53,25 @@ function tokensOf(tokenizer, text) {
   const isNumber = (t) => t?.pos_detail_1 === '数' && !/[,，]/.test(t.surface_form);
   const isComma = (t, next) => /^[,，]$/.test(t?.surface_form) && /^[0-9０-９]{3}$/.test(next?.surface_form); // 1,000
   const tokens = tokenizer.tokenize(text);
+  const hiragana = (t) => toHiragana(t.reading ?? t.surface_form);
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     const next = tokens[i + 1]?.surface_form ?? '';
     const prev = out.at(-1)?.surface_form ?? '';
-    const read = READINGS[t.surface_form] ?? toHiragana(t.reading ?? t.surface_form);
-    if (!isNumber(t) || (/^[.．]$/.test(prev) && isNumber(out.at(-2)))) { // 3.5倍의 5는 숫자의 시작이 아니다
+    const read = READINGS[t.surface_form] ?? hiragana(t);
+    // 사전은 何月·何号의 何을 なに로 읽는다. 뒤가 단위면 숫자처럼 なん으로
+    const counted = t.surface_form === '何' && tokens[i + 1] && LL.jaNumbers.read('何', next, { dictionaryReading: hiragana(tokens[i + 1]) });
+    if ((!isNumber(t) && !counted) || (/^[.．]$/.test(prev) && isNumber(out.at(-2)))) { // 3.5倍의 5는 숫자의 시작이 아니다
       const allDay = t.surface_form === '中' && /^[日晩]$/.test(prev) && /^[一1１]$/.test(out.at(-2)?.surface_form);
-      const tenMinutes = t.surface_form === '十分' && /^[前後]/.test(next);
-      out.push({ ...t, read: allDay ? 'じゅう' : tenMinutes ? 'じゅっぷん' : read });
+      const fixed =
+        (allDay && 'じゅう') ||
+        (t.surface_form === '十分' && isTenMinutes(prev, next) && 'じゅっぷん') ||
+        (t.surface_form === '何' && WHAT_NAMES.test(next) && 'なん') ||
+        (t.surface_form === '間' && prev === 'の' && 'あいだ'); // 5分の間
+      // 何分にも, 何分よろしく는 사전대로 なにぶん
+      const phrase = t.surface_form === '何分' && (/^(よろしく|宜しく|ご|御)/.test(next) || (next === 'に' && tokens[i + 2]?.surface_form === 'も'));
+      out.push({ ...t, read: fixed || (phrase ? hiragana(t) : read) });
       continue;
     }
     let end = i + 1;
@@ -67,11 +79,21 @@ function tokensOf(tokenizer, text) {
     const number = tokens.slice(i, end).map((n) => n.surface_form).join('');
     const counter = tokens[end];
     const context = { afterMonth: /[^かカヶヵ]月$|^月$/.test(prev), inRange: isNumber(out.at(-2)) && /^[、・〜～~-]$/.test(prev) };
-    const enough = number === '十' && counter?.surface_form === '分' && prev !== '時' && !MINUTES.test(tokens[end + 1]?.surface_form ?? '');
-    const both = enough ? ['じゅう', 'ぶん'] : counter && LL.jaNumbers.read(number, counter.surface_form, context);
-    const alone = !both && !/[0-9０-９]/.test(number) && LL.jaNumbers.read(number);
+    // 사전은 分の를 늘 ぶんの로 읽는다. 뒤가 숫자면 분수(三分の一 さんぶんのいち), 아니면 分 + の(30分の遅れ さんじゅっぷんの)
+    const partOf = /^分[のノ]$/.test(counter?.surface_form);
+    const minutesOf = partOf && !isNumber(tokens[end + 1]);
+    const fraction = partOf && !minutesOf && LL.jaNumbers.read(number);
+    const isNumerator = out.at(-1)?.fraction;
+    const enough = number === '十' && counter?.surface_form === '分' && prev !== '数' && !isTenMinutes(prev, tokens[end + 1]?.surface_form ?? '');
+    const both =
+      (enough && ['じゅう', 'ぶん']) ||
+      (fraction && [fraction[0], 'ぶんの']) ||
+      (counter && LL.jaNumbers.read(number, minutesOf ? '分' : counter.surface_form, { ...context, dictionaryReading: hiragana(counter) }));
+    const alone = !both && (isNumerator || !/[0-9０-９]/.test(number)) && LL.jaNumbers.read(number);
     if (both) {
-      out.push({ ...t, surface_form: number, read: both[0] }, { ...counter, pos_detail_1: '接尾', read: both[1] });
+      const unit = { ...counter, pos_detail_1: '接尾', read: both[1], fraction: !!fraction };
+      out.push({ ...t, pos: '名詞', pos_detail_1: '数', surface_form: number, read: both[0] }, minutesOf ? { ...unit, surface_form: '分' } : unit);
+      if (minutesOf) out.push({ ...counter, surface_form: counter.surface_form[1], pos: '助詞', pos_detail_1: '連体化', read: 'の' });
       i = end;
     } else if (alone) {
       out.push({ ...t, surface_form: number, read: alone[0] });
@@ -79,7 +101,7 @@ function tokensOf(tokenizer, text) {
     } else if (number.includes('数')) {
       out.push({ ...t, read }); // 十|数人
     } else {
-      for (; i < end; i++) out.push({ ...tokens[i], read: toHiragana(tokens[i].reading ?? tokens[i].surface_form) });
+      for (; i < end; i++) out.push({ ...tokens[i], read: hiragana(tokens[i]) });
       i--;
     }
   }
@@ -94,6 +116,7 @@ const isPredicate = (t) => t.pos === '動詞' || t.pos === '形容詞' || t.pos 
 /** 앞 단위에 붙여서 한 단어로 볼 형태소인지. last: 앞 단위의 마지막 형태소 */
 function joinsPrevious(t, last) {
   if (last.pos === '接頭詞') return true; // ご+確認
+  if (last.fraction) return true; // 三分の+一
   if (last.pos_detail_1 === '数' && (t.pos_detail_1 === '数' || t.pos_detail_1 === '接尾')) return true; // 2026+年
   if (t.pos === '名詞' && t.pos_detail_1 === '接尾') return last.pos === '名詞' && t.surface_form !== '沿い'; // 子供+たち
   if (t.pos === '助動詞') return isPredicate(last) || (t.surface_form === 'な' && last.pos_detail_1 === '形容動詞語幹'); // 美しい+です, きれい+な
