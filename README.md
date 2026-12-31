@@ -42,6 +42,8 @@
 | 자동 번역 | 팝업 설정의 "페이지를 열면 자동 번역". 켜면 `訳` 버튼은 숨겨지고, 처음 쓰는 사이트에서는 페이지를 처음 클릭하거나 키를 누를 때 시작합니다 |
 | 단어 뜻 | 번역된 단어에 마우스 올리기 (설정에서 Alt를 누른 채 올릴 때만 뜨도록 바꿀 수 있음) |
 | 구절 뜻 | 80자 이하로 드래그해서 선택 |
+| 문장 속 다른 단어 | 카드의 "문장"에서 단어에 마우스 올리기: 그 단어의 읽기와 뜻이 뜸. 누르면 발음 |
+| 원문에서의 자리 | 호버한 단어에 해당하는 부분을 카드의 "원문"에 블록으로 표시. 짝이 확실하지 않으면 표시하지 않음 |
 | 한자 읽기 | 학습 언어가 일본어·중국어면 카드의 단어 오른쪽에 히라가나·병음 표시 (단어장·CSV에도 저장) |
 | 발음 | 카드의 🔊 (Web Speech API) |
 | 단어장 | 카드의 ☆로 저장, 팝업에서 확인·삭제·CSV 내보내기(Anki 가져오기용) |
@@ -49,6 +51,8 @@
 - 이미 학습 언어로 쓰인 페이지(예: 일본어 뉴스)에서 켜면 번역은 하지 않고 뜻 보기만 켭니다. 이걸 읽기 모드라고 부릅니다.
 - 처음 쓰는 사이트에서는 페이지 안의 `訳` 버튼이나 단축키로 켜야 합니다. Chrome이 사이트별 첫 번역에 페이지 안의 클릭이나 키 입력을 요구해서, 팝업 버튼으로는 첫 실행이 되지 않습니다.
   첫 실행 때는 언어팩을 내려받는 동안 버튼에 진행률(%)이 표시됩니다.
+- 원문이 여러 문장이면 카드에는 해당하는 문장만 보입니다. "원문"을 누르면 전체가 펼쳐집니다.
+- Chrome 번역 API는 어느 단어가 원문의 어디서 왔는지 알려 주지 않습니다. 그래서 단어의 뜻과 원문 어절의 번역을 맞춰 보고 추정합니다. 어순이 같은 한국어↔일본어에서는 이웃 단어의 짝도 단서로 씁니다.
 
 ## 구조
 
@@ -58,13 +62,14 @@ _locales/                    UI 문구 (ko, en)
 src/
   shared/settings.js         설정(storage.sync)·단어장(storage.local), content script와 popup 공용
   content/engine.js          Translator/LanguageDetector 래퍼 (forward: 원문→학습어, backward: 학습어→모국어)
+  content/aligner.js         번역문의 단어 ↔ 원문 어절 짝 찾기
   content/page-translator.js 텍스트 노드 단위 번역, 지연 번역(IntersectionObserver), SPA 대응(MutationObserver), 원문 복원
   content/lookup.js          마우스 좌표 → 단어 히트테스트 → 뜻 카드, 드래그 선택, 저장·발음
   content/ui.js              Shadow DOM UI (FAB·토스트·단어 카드)
   content/main.js            상태 머신(idle/starting/active), 단축키, 팝업 메시지 처리
   content/content.css        ::highlight() 스타일
   popup/                     설정·단어장
-  background.js              탭별 ON 배지, 한자 읽기(히라가나·병음) 변환
+  background.js              탭별 ON 배지, 한자 읽기(히라가나·병음) 변환, 일본어 문장을 단어로 나누기
   vendor/                    kuromoji(일본어 형태소 분석기+사전), pinyin-pro(병음). 원본 그대로 복사
-test/                        Playwright E2E (Translator API만 mock, 실제 Chromium에 익스텐션 로드)
+test/                        Playwright E2E (Translator API만 mock, 실제 Chromium에 익스텐션 로드), 원문 짝 찾기 단위 테스트
 ```
