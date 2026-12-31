@@ -200,7 +200,18 @@ const splitWords = (text, lang) =>
     assert.deepEqual({ ...(await ask('紅葉', 0)) }, { on: 'コウ ク', kun: 'べに くれない あか.い', hunum: '붉을 홍' });
     assert.equal((await ask('図書館', 0)).hunum, '그림 도'); // 圖
     assert.equal((await ask('飲む', 0)).hunum, '마실 음'); // 飮
-    assert.equal((await ask('葉', 0)).hunum, '잎·세대·성씨 엽'); // '섭'보다 주된 음이 먼저
+    const hunumOf = async (chars) => Object.fromEntries(await Promise.all([...chars].map(async (c) => [c, (await ask(c, 0)).hunum])));
+    assert.deepEqual(await hunumOf('葉金車楽不強'), {
+      葉: '잎 엽', // 드문 음(섭)은 뺀다
+      金: '쇠 금, 성 김',
+      車: '수레 차·거',
+      楽: '풍류 악, 즐거울 락',
+      不: '아닐 불·부',
+      強: '강할 강',
+    });
+    // 신자체와 모양이 같은 다른 옛 글자의 뜻이 나오지 않는다
+    assert.deepEqual(await hunumOf('芸担糸証'), { 芸: '재주 예', 担: '멜 담', 糸: '실 사', 証: '증거 증' });
+    assert.equal((await ask('込む', 0)).hunum, ''); // 일본에서 만든 글자. 화면에서는 번역으로 채운다
     assert.equal((await ask('银行', 1, 'zh')).reading, 'háng');
   });
 

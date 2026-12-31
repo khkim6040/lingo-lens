@@ -3,19 +3,19 @@
 한자 한 글자의 음독·훈독과 한국어 훈음입니다. 아래 자료에서 필요한 항목만 뽑아 `scripts/build-kanji.cjs`로 만들었습니다(원본을 고친 파생 자료).
 `kanji.json`은 KANJIDIC의 조건에 따라 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)으로 배포합니다.
 
-## KANJIDIC — 음독·훈독, 한국 음의 순서
+## KANJIDIC — 음독·훈독
 
 This package uses the KANJIDIC dictionary file. This file is the property of the Electronic Dictionary Research and Development Group (EDRDG), and is used in conformance with the Group's licence.
 
 - 라이선스: Creative Commons Attribution-ShareAlike 4.0, https://www.edrdg.org/edrdg/license.html
 - 원본 문서: https://www.edrdg.org/wiki/index.php/KANJIDIC_Project
 - 사용한 판: 2022-08-23 (Debian/Ubuntu `kanjidic` 패키지, SKIP 코드가 빠진 판)
-- 바꾼 점: 음독·훈독만 남기고 이름 읽기·영어 뜻·색인 번호는 뺐습니다. 한국 음은 훈음의 순서를 정하는 데만 썼습니다.
+- 바꾼 점: 음독·훈독만 남기고 이름 읽기·영어 뜻·한국 음·색인 번호는 뺐습니다.
 
 ## libhangul hanja.txt — 한국어 훈음
 
 - 원본: https://github.com/libhangul/libhangul (`data/hanja/hanja.txt`, `libhangul-data` 0.1.0+git20230314)
-- 바꾼 점: 한 글자 항목에서 주된 음 하나와 새김을 최대 다섯 개까지 남겼습니다.
+- 바꾼 점: 한 글자 항목에서 음을 최대 두 개, 음마다 첫 새김 하나만 남겼습니다. 주된 음은 같은 파일의 단어 항목에서 많이 쓰이는 순서로 골랐습니다. 옛 뜻이나 오자가 먼저 나오는 글자는 `scripts/hunum-fixes.txt`의 흔한 훈음으로 바꿨습니다.
 
 ```text
 Copyright (c) 2005,2006 Choe Hwanjin

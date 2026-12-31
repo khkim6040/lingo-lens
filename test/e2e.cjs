@@ -289,7 +289,7 @@ const check = async (name, fn) => {
     assert.deepEqual(await tipText(), { reading: 'こう', meaning: '붉을 홍', detail: '음독 コウ·ク   훈독 べに·くれない·あか(い)' });
     await page.screenshot({ path: `${OUT}/card-kanji-1.png` });
     await hoverKanji(1);
-    assert.deepEqual(await tipText(), { reading: 'よう', meaning: '잎·세대·성씨 엽', detail: '음독 ヨウ   훈독 は' });
+    assert.deepEqual(await tipText(), { reading: 'よう', meaning: '잎 엽', detail: '음독 ヨウ   훈독 は' });
     await page.screenshot({ path: `${OUT}/card-kanji-2.png` });
     await originalMarks('단풍이'); // 단어의 원문 짝은 그대로
     assert.equal(await page.locator('lingo-lens-root .word').textContent(), '紅葉');
